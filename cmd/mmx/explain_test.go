@@ -197,10 +197,12 @@ func TestExplainRendersTemplatesAndInventoryGroupRulesForEachNode(t *testing.T) 
 	t.Setenv("MMX_RUNNER_DIR", t.TempDir())
 	dir := t.TempDir()
 	t.Chdir(dir)
-	writeCLIProject(t, dir, "inventories/example.yml", "nodes:\n  web01: {address: web01.example.net, vars: {wireguard_address: 10.8.0.10}}\n  db01: {address: db01.example.net, vars: {wireguard_address: 10.8.0.20}}\ngroups:\n  web: {nodes: [web01]}\n")
+	writeCLIProject(t, dir, "inventories/example.yml", "nodes:\n  web01: {address: web01.example.net, vars: {wireguard_address: 10.8.0.10}}\n  db01: {address: db01.example.net, vars: {wireguard_address: 10.8.0.20, checks: [a.conf, b.conf]}}\ngroups:\n  web: {nodes: [web01]}\n")
 	writeCLIProject(t, dir, "files/peers.tmpl", "{{ range $name := .inventory.groups.web }}[Peer] # {{ $name }}\n{{ end }}host={{ .node.name }}\n")
 	writeCLIProject(t, dir, "files/facts.tmpl", "os={{ .node.distribution.id }}\n")
 	writeCLIProject(t, dir, "files/token.tmpl", "token={{ .secrets.api_token }}\n")
+	writeCLIProject(t, dir, "files/checks/a.conf", "check=a host={{ .node.name }}\n")
+	writeCLIProject(t, dir, "files/checks/b.conf", "check=b host={{ .node.name }}\n")
 	writeCLIProject(t, dir, "mmx_project_settings.yml", `project_name: test
 default_inventory: example
 fleet_stages:
@@ -220,6 +222,10 @@ fleet_stages:
     file: {path: /etc/facts.conf, template: files/facts.tmpl, owner: root, group: root, permissions_mode: '0644'}
   - id: token
     file: {path: /etc/token, template: files/token.tmpl, owner: root, group: root, permissions_mode: '0600'}
+  - id: checks
+    loop: "{{ .vars.checks }}"
+    as: check
+    file: {path: '/etc/checks/{{ .check }}', template: 'files/checks/{{ .check }}', owner: root, group: root, permissions_mode: '0644'}
 `)
 	out, code, err := captureCommand(t, "explain", "example", "--json")
 	var view config.Inspection
@@ -256,6 +262,12 @@ fleet_stages:
 	}
 	if token := tasks["database/token"].RenderedTemplates; len(token) != 1 || token[0].Text != nil || !strings.HasPrefix(token[0].NotRenderedBecause, "the template reads .secrets.api_token") {
 		t.Fatalf("%+v", token)
+	}
+	if checkA := tasks["database/checks[0]"].RenderedTemplates; len(checkA) != 1 || checkA[0].Text == nil || *checkA[0].Text != "check=a host=db01\n" {
+		t.Fatalf("%+v", checkA)
+	}
+	if checkB := tasks["database/checks[1]"].RenderedTemplates; len(checkB) != 1 || checkB[0].Text == nil || *checkB[0].Text != "check=b host=db01\n" {
+		t.Fatalf("%+v", checkB)
 	}
 	human, code, err := captureCommand(t, "explain", "example")
 	if code != 0 || err != nil {

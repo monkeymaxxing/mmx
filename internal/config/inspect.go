@@ -112,10 +112,42 @@ type ExpandedInventoryGroupRules struct {
 // renderTemplates renders a node task's template files with the values the
 // controller machine knows for its node.
 func renderTemplates(t Task, scope value.Scope) []RenderedTemplate {
+	// A variable template path stores each loaded template in Variants during
+	// registerSources; select this scope's variant on a copy before reading
+	// Templates.
+	t.copyModuleInputs()
+	local := scope.Local()
+	unresolved := map[string]string{}
+	for _, s := range taskSources(&t) {
+		if s.Kind != modules.SourceTemplate || !s.Dynamic() || s.Template == nil {
+			continue
+		}
+		field := s.Field[strings.LastIndex(s.Field, ".")+1:]
+		path, err := local.Text(*s.Path)
+		var unavailable *value.UnavailableError
+		if errors.As(err, &unavailable) {
+			unresolved[field] = "the template path reads " + unavailable.Path + ", " + unavailable.Reason
+			continue
+		}
+		if err != nil {
+			unresolved[field] = "template path resolution failed: " + err.Error()
+			continue
+		}
+		if variant := (*s.Variants)[variantKey(path)]; variant != nil {
+			*s.Template = variant.TemplateText
+		} else {
+			unresolved[field] = fmt.Sprintf("no template file was prepared for %q", path)
+		}
+	}
 	name, reads := moduleReads(t)
 	var out []RenderedTemplate
 	for _, field := range sortedKeys(reads.Templates) {
 		rendered := RenderedTemplate{Field: name + "." + field}
+		if reason, ok := unresolved[field]; ok {
+			rendered.NotRenderedBecause = reason
+			out = append(out, rendered)
+			continue
+		}
 		var unavailable *value.UnavailableError
 		if text, err := scope.Template(reads.Templates[field]); errors.As(err, &unavailable) {
 			rendered.NotRenderedBecause = "the template reads " + unavailable.Path + ", " + unavailable.Reason

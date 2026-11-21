@@ -873,6 +873,68 @@ func TestOnlyInspectForExplainRendersTemplates(t *testing.T) {
 	}
 }
 
+// A variable template path (including inside a loop) selects its matching
+// variant on a copy so explain renders each node or iteration's template
+// instead of an empty string, while still refusing to render secrets.
+func TestExplainRendersVariableTemplatePaths(t *testing.T) {
+	path := fixture(t, `vars:
+  check_files: [disk.yml, secret.yml]
+fleet_stages:
+- id: setup
+  nodes: web1
+  node_tasks:
+  - id: checks
+    loop: "{{ .vars.check_files }}"
+    as: check_file
+    file:
+      path: "/etc/checks/{{ .check_file }}"
+      template: "templates/{{ .check_file }}"
+      owner: root
+      group: root
+      permissions_mode: '0644'
+`)
+	root := filepath.Dir(path)
+	write(t, filepath.Join(root, "templates/disk.yml"), "node={{ .node.name }} file={{ .check_file }}\n")
+	write(t, filepath.Join(root, "templates/secret.yml"), "token={{ .secrets.api_token }}\n")
+	p, inv, err := Load(path, "example", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := InspectForExplain(p, inv, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byPath := map[string]ExplainedTask{}
+	for _, task := range view.FleetStages[0].NodeTasks {
+		byPath[task.Path] = task
+	}
+	disk := byPath["setup/checks[0]"].RenderedTemplates
+	if len(disk) != 1 || disk[0].Field != "file.template" || disk[0].Text == nil || *disk[0].Text != "node=web1 file=disk.yml\n" {
+		t.Fatalf("disk rendered templates = %+v", disk)
+	}
+	secret := byPath["setup/checks[1]"].RenderedTemplates
+	if len(secret) != 1 || secret[0].Field != "file.template" || secret[0].Text != nil || !strings.HasPrefix(secret[0].NotRenderedBecause, "the template reads .secrets.api_token") {
+		t.Fatalf("secret rendered templates = %+v", secret)
+	}
+}
+
+func TestRenderTemplatesReportsUnresolvedDynamicTemplatePath(t *testing.T) {
+	task := Task{
+		Module: "file",
+		ModuleInputs: &modules.File{
+			Path:     "/etc/example.conf",
+			Template: "templates/{{ .node_tasks.prev.stdout }}.tmpl",
+		},
+	}
+	scope := value.Scope{}
+	scope.Mark("/node_tasks", "resolved during execution")
+	rendered := renderTemplates(task, scope)
+	if len(rendered) != 1 || rendered[0].Field != "file.template" || rendered[0].Text != nil ||
+		!strings.Contains(rendered[0].NotRenderedBecause, ".node_tasks.prev.stdout") {
+		t.Fatalf("rendered = %+v", rendered)
+	}
+}
+
 // A node task block fixes the arguments of its tracked tasks as it starts,
 // but not of one whose when is known to be false then: such a task writes
 // nothing, so a value that only it reads need not exist.
