@@ -17,6 +17,7 @@ import (
 )
 
 func TestAutoOutputBoundaryAndStableChoice(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{10, 11} {
 		r := &controller.Run{}
 		for i := 0; i < n; i++ {
@@ -49,6 +50,7 @@ func TestAutoOutputBoundaryAndStableChoice(t *testing.T) {
 // An accepted change needs no restore, so the output must not claim that a
 // restore has not started or name a restore service that no longer exists.
 func TestHumanPrintsNoRestoreLineForAnAcceptedChange(t *testing.T) {
+	t.Parallel()
 	restore := protocol.OwedRestore{OwedRestoreID: "0123456789abcdef", DestinationFile: "/etc/mmx/example-network.conf",
 		RestoreServiceUnit: "mmx-owed-restore-0123456789abcdef.service", RestoreStatus: "not_needed"}
 	response := protocol.Response{Status: "succeeded", OwedRestores: []protocol.OwedRestore{restore}}
@@ -67,6 +69,7 @@ func TestHumanPrintsNoRestoreLineForAnAcceptedChange(t *testing.T) {
 }
 
 func TestHumanShowsCurrentRestoreAndOriginalTaskFailure(t *testing.T) {
+	t.Parallel()
 	for _, fixture := range []struct{ scenario, outcome string }{
 		{"succeeded", "/etc/mmx/example-network.conf was restored to its previous state"},
 		{"running", "the restore of /etc/mmx/example-network.conf is still running"},
@@ -139,6 +142,7 @@ func TestHumanShowsCurrentRestoreAndOriginalTaskFailure(t *testing.T) {
 }
 
 func TestHumanRestoreGroupingKeepsEachNodeAndFileChange(t *testing.T) {
+	t.Parallel()
 	r := &controller.Run{}
 	for _, fixture := range []struct{ node, change, status string }{
 		{"web01", "0123456789abcdef", "running"},
@@ -163,6 +167,7 @@ func TestHumanRestoreGroupingKeepsEachNodeAndFileChange(t *testing.T) {
 }
 
 func TestHumanRestoreFromTaskResultsIncludingNestedTasks(t *testing.T) {
+	t.Parallel()
 	first := protocol.OwedRestore{OwedRestoreID: "0123456789abcdef", DestinationFile: "/etc/mmx/first.conf", RestoreStatus: "succeeded"}
 	second := protocol.OwedRestore{OwedRestoreID: "fedcba9876543210", DestinationFile: "/etc/mmx/second.conf", RestoreStatus: "failed"}
 	response := protocol.Response{Status: "failed", Results: []protocol.Result{{Task: "network files", Items: []protocol.Result{{OwedRestore: &first}}, Tries: []protocol.Result{{OwedRestore: &second}}}}}
@@ -182,6 +187,7 @@ func TestHumanRestoreFromTaskResultsIncludingNestedTasks(t *testing.T) {
 }
 
 func TestHumanCurrentRestoreSuppressesSecretsFromResponseAndTask(t *testing.T) {
+	t.Parallel()
 	for _, marking := range []string{"response", "task"} {
 		t.Run(marking, func(t *testing.T) {
 			restore := protocol.OwedRestore{OwedRestoreID: "0123456789abcdef", DestinationFile: "/etc/mmx/example-network.conf", RestoreStatus: "failed", OriginalFailureReason: "original-secret", RestoreFailureReason: "restore-secret"}
@@ -212,6 +218,7 @@ func TestHumanCurrentRestoreSuppressesSecretsFromResponseAndTask(t *testing.T) {
 	}
 }
 func TestGroupedOutcomesPreserveMembershipDifferencesAndContext(t *testing.T) {
+	t.Parallel()
 	r := &controller.Run{}
 	for i := 0; i < 12; i++ {
 		result := protocol.Result{Task: "role/files[config]", Status: "failed", Change: "unchanged", Reason: "validation failed", FileChange: &protocol.FileChange{Diff: "-old\n+same\n"}}
@@ -243,6 +250,7 @@ func TestGroupedOutcomesPreserveMembershipDifferencesAndContext(t *testing.T) {
 }
 
 func TestResultBudgetOmissionsAreVisible(t *testing.T) {
+	t.Parallel()
 	result := protocol.Result{Task: "wait", Status: "succeeded", Change: "unchanged", Omitted: "output omitted: budget exhausted"}
 	r := &controller.Run{Entries: []controller.Entry{{FleetStage: "poll", Node: "web", Response: protocol.Response{Status: "succeeded", Results: []protocol.Result{result}}}}}
 	var out bytes.Buffer
@@ -259,6 +267,7 @@ func TestResultBudgetOmissionsAreVisible(t *testing.T) {
 // The human view shows a failed command's output, its truncation marker, and
 // its exit code.
 func TestHumanShowsTruncatedOutputAndExitCode(t *testing.T) {
+	t.Parallel()
 	failed := protocol.Result{Task: "poll", Status: "failed", Change: "unchanged", Reason: "shell command exited with unaccepted code 3", ExitCode: 3,
 		Stdout: "partial output" + protocol.TruncationMarker, StdoutTruncated: true, Stderr: "complete error",
 		Tries: make([]protocol.Result, 10), TriesOmitted: 5}
@@ -284,6 +293,7 @@ func TestHumanShowsTruncatedOutputAndExitCode(t *testing.T) {
 // result.check_new_file, as JSON shows. Human dryrun and logs views show that
 // cause too, with truncation marked and a secret task's text suppressed.
 func TestHumanShowsRejectedCandidateValidatorOutput(t *testing.T) {
+	t.Parallel()
 	rejected := func(task string, secret bool) protocol.Result {
 		return protocol.Result{Task: task, Status: "failed", FailureKind: "validation", Change: "would_change", Secret: secret,
 			Reason:     "check_new_file failed: shell command exited with unaccepted code 1",
@@ -319,6 +329,7 @@ func TestHumanShowsRejectedCandidateValidatorOutput(t *testing.T) {
 }
 
 func TestFullDiffJSONAndMissingOrCorruptLocalArtifacts(t *testing.T) {
+	t.Parallel()
 	p := presentation{state: t.TempDir(), diff: "all"}
 	r := &controller.Run{ID: "saved"}
 	text := strings.Repeat("+line\n", 300)
@@ -376,6 +387,7 @@ func TestFullDiffJSONAndMissingOrCorruptLocalArtifacts(t *testing.T) {
 }
 
 func TestFullDiffInspectionIncludesPreviousAttempts(t *testing.T) {
+	t.Parallel()
 	p := presentation{state: t.TempDir(), mode: "nodes", diff: "all"}
 	r := &controller.Run{ID: "attempts"}
 	store := differences.Store{Dir: filepath.Join(p.runDir(r), "diffs")}
@@ -401,6 +413,7 @@ func TestFullDiffInspectionIncludesPreviousAttempts(t *testing.T) {
 // An mmx run-command run shows every node's output, not only failures; summary
 // output groups identical output and keeps distinct output apart.
 func TestShellRunShowsEachNodesOutput(t *testing.T) {
+	t.Parallel()
 	r := &controller.Run{EntryPoint: controller.RunCommandEntryPoint}
 	for i, stdout := range []string{"same\n", "same\n", "different\n"} {
 		result := protocol.Result{Task: "command", Status: "succeeded", Change: "changed", Stdout: stdout}
@@ -423,6 +436,7 @@ func TestShellRunShowsEachNodesOutput(t *testing.T) {
 }
 
 func TestHumanHTTPResponseUsesExplicitFieldNames(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	commandOutput(&output, protocol.Result{HTTPStatusCode: 503, ResponseBody: "starting\n"}, "    ")
 	if output.String() != "    http_status_code: 503\n    response_body: starting\n" {
@@ -433,6 +447,7 @@ func TestHumanHTTPResponseUsesExplicitFieldNames(t *testing.T) {
 // Files saved on the controller machine appear under their fleet stage, with
 // their action and path; a secret file shows neither content nor difference.
 func TestControllerMachineFilesAreShown(t *testing.T) {
+	t.Parallel()
 	change := func(path, diff string) *protocol.FileChange {
 		return &protocol.FileChange{Path: path, Action: "create", After: &protocol.FileState{Kind: "file", Size: 4, Mode: "0644"}, Diff: diff}
 	}

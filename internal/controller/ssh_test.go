@@ -3,6 +3,7 @@ package controller
 import "testing"
 
 func TestSudoAsksForPasswordInTheWordsOfSudoAndSudoRs(t *testing.T) {
+	t.Parallel()
 	for message, asks := range map[string]bool{
 		"sudo: a password is required": true,
 		"sudo: a terminal is required to read the password; either use the -S option to read from standard input or configure an askpass helper": true,

@@ -327,6 +327,7 @@ func TestExplainShowsTheModuleKind(t *testing.T) {
 }
 
 func TestHumanExplainShowsAllOriginsAndDeferredReferences(t *testing.T) {
+	t.Parallel()
 	source := config.Location{File: "role.yml", Line: 10, Column: 3, Field: "file.content"}
 	view := config.Inspection{Project: "example", FleetStages: []config.ExplainedFleetStage{{Path: "configure", Nodes: []string{"app"}, NodeTasks: []config.ExplainedTask{{Path: "config", Node: "app", Action: "file", Status: "ready", Source: source, Arguments: []config.Argument{
 		{Field: "file.content", Value: "resolved", Source: source, Origins: []config.Location{{File: "project.yml", Line: 4, Column: 7, Field: "vars.port"}, {File: "inventories/example.yml", Line: 6, Column: 7, Field: "vars.greeting"}}},
@@ -344,6 +345,7 @@ func TestHumanExplainShowsAllOriginsAndDeferredReferences(t *testing.T) {
 }
 
 func TestHumanExplainShowsTheFailureAllowance(t *testing.T) {
+	t.Parallel()
 	ten := 10
 	view := config.Inspection{Project: "example", FleetStages: []config.ExplainedFleetStage{
 		{Path: "patch", Nodes: make([]string, 500), FailedNodesAllowed: "2%", AllowedFailures: &ten},

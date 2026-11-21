@@ -9,6 +9,7 @@ import (
 )
 
 func TestHumanMembershipRestoreNeverClaimsAFile(t *testing.T) {
+	t.Parallel()
 	for _, status := range []string{"succeeded", "failed", "running", "required"} {
 		restore := protocol.OwedRestore{OwedRestoreID: "0123456789abcdef", ModuleName: "firewalld_zone_membership", ChangeSubject: "firewalld zone membership", RestoreStatus: status, RestoreServiceUnit: "mmx-owed-restore-0123456789abcdef.service"}
 		run := &controller.Run{Entries: []controller.Entry{{FleetStage: "firewall", Node: "web01", Response: protocol.Response{Status: "failed", OwedRestores: []protocol.OwedRestore{restore}}}}}

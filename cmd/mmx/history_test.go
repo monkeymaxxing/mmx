@@ -168,6 +168,7 @@ func TestShellRunsAreSelectedOnlyByID(t *testing.T) {
 }
 
 func TestShellArguments(t *testing.T) {
+	t.Parallel()
 
 	for _, tc := range []struct {
 		args []string

@@ -19,6 +19,7 @@ import (
 // test's own machine: it refuses for its own boot ID and machine ID, and
 // does not refuse for another boot.
 func TestHTTPSAnswersARebootRefusalRequest(t *testing.T) {
+	t.Parallel()
 	identity, err := LoadIdentity(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

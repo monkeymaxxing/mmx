@@ -53,6 +53,7 @@ func answerFacts(c *Controller, hold func(ctx context.Context, node string) erro
 // it was decided on, and starts no node job. A when without facts asks no
 // node. Dryrun decides the same way.
 func TestWhenReadingFactsAsksEachNodeFirst(t *testing.T) {
+	t.Parallel()
 	for _, dryrun := range []bool{false, true} {
 		c, r := loopFleet(t, nil,
 			config.FleetStage{ID: "debian_only", Nodes: "app", When: onDebian},
@@ -91,6 +92,7 @@ func TestWhenReadingFactsAsksEachNodeFirst(t *testing.T) {
 // have: the failure policy applies, and the node starts none of its later
 // fleet stages.
 func TestUnreachableNodeFailsItsFactsReadingWhen(t *testing.T) {
+	t.Parallel()
 	c, r := loopFleet(t, nil,
 		config.FleetStage{ID: "debian_only", Nodes: "app", When: onDebian, MaxNodesAtOnce: "1", OnNodeFailure: "stop_fleet_stage"},
 		config.FleetStage{ID: "later", Nodes: "app"},
@@ -123,6 +125,7 @@ func TestUnreachableNodeFailsItsFactsReadingWhen(t *testing.T) {
 // loop before b's turn comes, so b is recorded stopped, not skipped by a
 // when checked too early, and a resume checks b's when.
 func TestForEachNodeChecksItsWhenOnceASlotIsFree(t *testing.T) {
+	t.Parallel()
 	c, r := loopFleet(t, nil, config.FleetStage{ID: "roll", ForEachNode: []any{"a", "b"}, As: "app", When: onDebian, OnNodeFailure: "stop_fleet_stage",
 		FleetStages: []config.FleetStage{{ID: "update", Nodes: "{{ .app }}"}}})
 	asked := answerFacts(&c, nil)

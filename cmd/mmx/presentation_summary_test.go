@@ -32,6 +32,7 @@ func done(task, status, change string) protocol.Result {
 }
 
 func TestTheSummarySaysWhatChangedByNameAndCountsTheRest(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		dryrun  bool
 		results []protocol.Result
@@ -86,6 +87,7 @@ func TestTheSummarySaysWhatChangedByNameAndCountsTheRest(t *testing.T) {
 // failed or did not finish outside its node tasks, such as a server MMX
 // could not reach.
 func TestTheSummaryCountsEachServerAcrossFleetStages(t *testing.T) {
+	t.Parallel()
 	r := &controller.Run{ID: "x", Entries: []controller.Entry{
 		{Node: "web01", FleetStage: "base", NodeJobAttempt: 1, Response: protocol.Response{Status: "succeeded", Results: []protocol.Result{done("install_nginx", "succeeded", "changed")}}},
 		{Node: "web01", FleetStage: "site", NodeJobAttempt: 1, Response: protocol.Response{Status: "succeeded", Results: []protocol.Result{done("write_site_file", "succeeded", "changed"), done("a", "succeeded", "unchanged")}}},
@@ -103,6 +105,7 @@ func TestTheSummaryCountsEachServerAcrossFleetStages(t *testing.T) {
 // With grouped output, servers whose lines are the same share one line, as
 // the detail lines do.
 func TestGroupedOutputSharesOneSummaryLineAmongTheSameServers(t *testing.T) {
+	t.Parallel()
 	entry := func(node, change string) controller.Entry {
 		return controller.Entry{Node: node, FleetStage: "site", NodeJobAttempt: 1, Response: protocol.Response{Status: "succeeded", Results: []protocol.Result{done("write_site_file", "succeeded", change)}}}
 	}

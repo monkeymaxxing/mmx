@@ -14,6 +14,7 @@ import (
 )
 
 func TestReachabilityRouteAuthenticatesAndSuppliesHTTPSKind(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name, extra string
 		authorized  bool
@@ -48,6 +49,7 @@ func TestReachabilityRouteAuthenticatesAndSuppliesHTTPSKind(t *testing.T) {
 }
 
 func TestConfirmationHTTPSConnectionsAreFreshAndProgressStillReuses(t *testing.T) {
+	t.Parallel()
 	identity, err := LoadIdentity(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

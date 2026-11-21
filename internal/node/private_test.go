@@ -16,6 +16,7 @@ import (
 )
 
 func TestPrivateAdmissionAndWorkerHandoff(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() != 0 {
 		t.Skip("root-owned runtime boundary is exercised by native Linux code tests")
 	}
@@ -92,6 +93,7 @@ func TestPrivateAdmissionAndWorkerHandoff(t *testing.T) {
 // finish: the result records the cause, and the private input and execution
 // assets are released.
 func TestWorkerFailureEndsTheJobThroughFinish(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() != 0 {
 		t.Skip("root-owned runtime boundary is exercised by native Linux code tests")
 	}
@@ -143,6 +145,7 @@ func mode(t *testing.T, path string) os.FileMode {
 // The node sets the mode itself, also on a volatile directory that an
 // earlier runner made closed.
 func TestRootOfPrivateTaskDirectoriesLetsAccountsOnlyPassThrough(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir(), RuntimeRoot: filepath.Join(t.TempDir(), "mmx")}
 	if err := os.Mkdir(s.RuntimeRoot, 0700); err != nil {
 		t.Fatal(err)
@@ -196,6 +199,7 @@ func TestRootOfPrivateTaskDirectoriesLetsAccountsOnlyPassThrough(t *testing.T) {
 // it is gone before the next node job starts. What the tool's account linked
 // from its directory is not followed.
 func TestPrivateTaskDirectoriesOfAKilledWorkerAreRemovedBeforeTheNextJob(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir()}
 	root, err := s.privateTaskDirectoryRoot()
 	if err != nil {
@@ -253,6 +257,7 @@ func TestPrivateTaskDirectoriesOfAKilledWorkerAreRemovedBeforeTheNextJob(t *test
 // latest: a second job is refused while the first runs, and its admission
 // after the first worker died starts with nothing left.
 func TestAdmissionRemovesThePrivateTaskDirectoriesOfAKilledWorker(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() != 0 {
 		t.Skip("native Linux root test")
 	}

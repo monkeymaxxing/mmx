@@ -69,6 +69,7 @@ func recordCalls(c *Controller, fail func(fleetStage, node string) *protocol.Res
 // Each loop node runs its fleet stages in order, one node after the other by
 // default; outputs are keyed by the loop's node, and a new run repeats the work.
 func TestForEachNodeRunsEachNodesFleetStagesInOrder(t *testing.T) {
+	t.Parallel()
 	for attempt := 0; attempt < 2; attempt++ {
 		c, r := loopFleet(t, nil, rollingLoop(config.FleetStage{}),
 			config.FleetStage{ID: "report", Nodes: "lb", NodeTasks: []config.Task{{Show: "{{ .outputs.roll.b.name }}"}}})
@@ -94,6 +95,7 @@ func TestForEachNodeRunsEachNodesFleetStagesInOrder(t *testing.T) {
 // A limit picks the loop's iterations; a kept iteration still works on lb,
 // which is outside the limit, and reading a left-out loop node is blocked.
 func TestLimitPicksForEachNodeIterationsAndReachesHelperNodes(t *testing.T) {
+	t.Parallel()
 	c, r := loopFleet(t, []string{"b"}, rollingLoop(config.FleetStage{}),
 		config.FleetStage{ID: "report", Nodes: "b", NodeTasks: []config.Task{{Show: "{{ .outputs.roll.a.name }}"}}})
 	calls := recordCalls(&c, nil)
@@ -115,6 +117,7 @@ func TestLimitPicksForEachNodeIterationsAndReachesHelperNodes(t *testing.T) {
 // from starting; resume repeats the failed loop node from its first unfinished
 // fleet stage and then continues.
 func TestForEachNodeFailureEndsTheSequenceAndResumeContinues(t *testing.T) {
+	t.Parallel()
 	c, r := loopFleet(t, nil, rollingLoop(config.FleetStage{OnNodeFailure: "stop_run"}), config.FleetStage{ID: "report", Nodes: "lb"})
 	fail := true
 	calls := recordCalls(&c, func(fleetStage, _ string) *protocol.Response {
@@ -155,6 +158,7 @@ func TestForEachNodeFailureEndsTheSequenceAndResumeContinues(t *testing.T) {
 // A stop request ends the loop at the next fleet stage boundary; resume
 // finishes the stopped loop node and the ones after it.
 func TestStopRequestDuringForEachNodeKeepsTheRestResumable(t *testing.T) {
+	t.Parallel()
 	c, r := loopFleet(t, nil, rollingLoop(config.FleetStage{}))
 	calls := recordCalls(&c, func(fleetStage, _ string) *protocol.Response {
 		if fleetStage == "roll[a]/drain" {
@@ -186,6 +190,7 @@ func TestStopRequestDuringForEachNodeKeepsTheRestResumable(t *testing.T) {
 // already in its sequence finishes it whole, and stop_run keeps the third from
 // starting.
 func TestConcurrentForEachNodeIterationsShareHelperNodesOneAtATime(t *testing.T) {
+	t.Parallel()
 	c, r := loopFleet(t, nil, rollingLoop(config.FleetStage{MaxNodesAtOnce: "2", OnNodeFailure: "stop_run"}))
 	var mu sync.Mutex
 	onHelper, mostOnHelper := 0, 0
@@ -234,6 +239,7 @@ func TestConcurrentForEachNodeIterationsShareHelperNodesOneAtATime(t *testing.T)
 // A percentage counts the loop's nodes, and with wait_for_all_in_batch the
 // next loop node starts only after the whole batch finished.
 func TestForEachNodePercentageAndBatches(t *testing.T) {
+	t.Parallel()
 	for _, batch := range []bool{false, true} {
 		t.Run(map[bool]string{false: "streaming", true: "batch"}[batch], func(t *testing.T) {
 			c, r := loopFleet(t, nil, config.FleetStage{ID: "roll", ForEachNode: "app", As: "app", MaxNodesAtOnce: "67%", WaitForAllInBatch: batch,
@@ -312,6 +318,7 @@ func waitForIteration(t *testing.T, c Controller, r *Run, loop, key, status stri
 // loop for each node just before it would start: a skipped node starts no
 // node job and records the condition. Resume keeps a when found true.
 func TestWhenIsCheckedForEachNodeAsItStarts(t *testing.T) {
+	t.Parallel()
 	notLeader := map[string]any{"not": "{{ .outputs.find[.node.name].leader }}"}
 	c, r := loopFleet(t, nil,
 		config.FleetStage{ID: "find", Nodes: "app", Outputs: map[string]any{"leader": map[string]any{"equals": []any{"{{ .node.name }}", "b"}}}},
@@ -363,6 +370,7 @@ func TestWhenIsCheckedForEachNodeAsItStarts(t *testing.T) {
 // A dryrun runs the same loop and changes nothing: a shell task without a
 // dryrun command is not run.
 func TestForEachNodeDryrunChangesNothing(t *testing.T) {
+	t.Parallel()
 	marker := filepath.Join(t.TempDir(), "drained")
 	loop := rollingLoop(config.FleetStage{})
 	loop.FleetStages[0].NodeTasks = []config.Task{{Module: "shell", ModuleInputs: &modules.Shell{Script: "touch " + quote(marker)}}}
@@ -386,6 +394,7 @@ func TestForEachNodeDryrunChangesNothing(t *testing.T) {
 // selection; save_on_controller_machine on an enclosed fleet stage writes the
 // file of each iteration's node.
 func TestForEachNodeTakesExceptNodesOnlyFleetStagesAndSavedFiles(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	loop := rollingLoop(config.FleetStage{ExceptNodes: []any{"b"}})
 	loop.FleetStages[1].SaveOnControllerMachine = []config.SaveOnControllerMachine{{Output: "name", Path: "updated/{{ .node.name }}.txt", PermissionsMode: "0644", ProjectRoot: root}}
@@ -422,6 +431,7 @@ func TestForEachNodeTakesExceptNodesOnlyFleetStagesAndSavedFiles(t *testing.T) {
 // loop node it worked for. After the loop, lb starts none of its later fleet
 // stages.
 func TestHelperFailureEndsOnlyItsLoopNodesSequence(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []string{"continue", "stop_fleet_stage"} {
 		t.Run(policy, func(t *testing.T) {
 			c, r := loopFleet(t, nil, rollingLoop(config.FleetStage{MaxNodesAtOnce: "2", OnNodeFailure: policy}),
@@ -469,6 +479,7 @@ func TestHelperFailureEndsOnlyItsLoopNodesSequence(t *testing.T) {
 // earlier output, cannot reach a node outside the limit that was not shown:
 // that work is blocked, naming the limit, and the iteration ends there.
 func TestLimitBlocksHelperNodesSelectedDuringTheRun(t *testing.T) {
+	t.Parallel()
 	loop := rollingLoop(config.FleetStage{})
 	loop.FleetStages = append([]config.FleetStage{{ID: "inspect", Nodes: "{{ .app }}", Outputs: map[string]any{"balancer": "lb"}}}, loop.FleetStages...)
 	loop.FleetStages[1].Nodes = "{{ .outputs.inspect[.app].balancer }}" // drain: resolved during the run

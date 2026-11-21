@@ -231,6 +231,7 @@ func TestDescribeNamesTheSectionOfANodeTaskForm(t *testing.T) {
 
 // Every listed result field is one a later task can read.
 func TestDescribedResultsAreTaskResultFields(t *testing.T) {
+	t.Parallel()
 	fields := protocol.ResultValue(protocol.Result{ValueSet: true, HTTPStatusCode: 200, PublicKey: "ssh-ed25519 AAAA", Content: ""})
 	entries, err := config.Descriptions()
 	if err != nil {

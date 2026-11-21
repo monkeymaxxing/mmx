@@ -65,6 +65,7 @@ func TestMainProcessFixture(t *testing.T) {
 // Closing the terminal (SIGHUP) or repeated interrupts during an edit must not
 // leave the decrypted vault in the temporary directory.
 func TestSignalsDuringVaultEditRemovePlaintext(t *testing.T) {
+	t.Parallel()
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -124,6 +125,7 @@ func TestSignalsDuringVaultEditRemovePlaintext(t *testing.T) {
 // At a terminal, a rejected edit prints the reason and asks to edit again;
 // Enter and y say yes, anything else says no. Without a terminal it never asks.
 func TestEditAgainPrompt(t *testing.T) {
+	t.Parallel()
 	for answer, want := range map[string]bool{"\n": true, "y\n": true, "Y\n": true, "yes\n": true, "n\n": false, "no\n": false, "": false} {
 		var out strings.Builder
 		again := editAgainAtTerminal(true, strings.NewReader(answer), &out)

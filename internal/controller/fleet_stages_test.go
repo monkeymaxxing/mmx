@@ -58,6 +58,7 @@ func entry(t *testing.T, r *Run, fleetStage, managedNode string) Entry {
 }
 
 func TestOutputsAvailabilityAndRetry(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t,
 		config.FleetStage{ID: "inspect", Nodes: []any{"a", "b"}, Outputs: map[string]any{"port": 8080}},
 		config.FleetStage{ID: "one", Nodes: "c", NodeTasks: []config.Task{{Show: "{{ .outputs.inspect.a.port }}"}}},
@@ -108,6 +109,7 @@ func TestOutputsAvailabilityAndRetry(t *testing.T) {
 // out of the loop's. A read of the skipped node's own entry is blocked and
 // names the condition, and .fleet_stages still lists the node as skipped.
 func TestWholeOutputCollectionLeavesOutWhatAWhenSkipped(t *testing.T) {
+	t.Parallel()
 	notB := map[string]any{"not": map[string]any{"equals": []any{"{{ .node.name }}", "b"}}}
 	c, r := fleet(t,
 		config.FleetStage{ID: "inspect", Nodes: "all", When: notB, Outputs: map[string]any{"name": "{{ .node.name }}"}},
@@ -139,6 +141,7 @@ func TestWholeOutputCollectionLeavesOutWhatAWhenSkipped(t *testing.T) {
 // playbook. Each fleet stage still reads its own nodes' entries, during the
 // run and after the run is saved and loaded again.
 func TestSelectionsResolvedDuringTheRunKeepTheirOwnEntries(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t,
 		config.FleetStage{ID: "gate", Nodes: "a", Outputs: map[string]any{"target": "b"}},
 		config.FleetStage{ID: "source", Nodes: "c", Outputs: map[string]any{"target": "c"}},
@@ -208,6 +211,7 @@ func TestSelectionsResolvedDuringTheRunKeepTheirOwnEntries(t *testing.T) {
 // A limit narrows static and runtime selections, blocks work that reads a node
 // it left out, and stays with the run for retry.
 func TestLimitNarrowsEverySelectionAndRetryKeepsIt(t *testing.T) {
+	t.Parallel()
 	c := Controller{State: t.TempDir()}
 	inv := config.Inventory{Nodes: map[string]config.Node{"a": {Address: "a"}, "b": {Address: "b"}, "c": {Address: "c"}}}
 	p := config.Project{Project: "fleet", MaxNodesAtOnce: 2, FleetStages: []config.FleetStage{
@@ -261,6 +265,7 @@ func TestLimitNarrowsEverySelectionAndRetryKeepsIt(t *testing.T) {
 // Command-line values and group vars reach node jobs, and the -e values saved
 // with the run are the ones retry uses.
 func TestRetryReusesSavedCommandLineValues(t *testing.T) {
+	t.Parallel()
 	c := Controller{State: t.TempDir()}
 	inv := config.Inventory{Nodes: map[string]config.Node{"a": {Address: "a"}, "b": {Address: "b"}},
 		Groups: map[string]config.NodeGroup{"web": {Nodes: []string{"a", "b"}, Vars: map[string]any{"port": 9090}}}}
@@ -295,6 +300,7 @@ func TestRetryReusesSavedCommandLineValues(t *testing.T) {
 
 // A short run ID selects its run unless another retained run shares it.
 func TestShortRunIDSelectsAnUnambiguousRun(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "setup", Nodes: "all"})
 	loaded, err := c.Load(ShortID(r.ID), false)
 	if err != nil || loaded.ID != r.ID || len(ShortID(r.ID)) != 8 {
@@ -316,6 +322,7 @@ func TestShortRunIDSelectsAnUnambiguousRun(t *testing.T) {
 
 // A skipped prerequisite does not satisfy requires, and retry keeps it skipped.
 func TestSkippedPrerequisiteBlocks(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t,
 		config.FleetStage{ID: "optional", Nodes: []any{"a", "b"}, When: false},
 		config.FleetStage{ID: "same", Nodes: "a", Requires: config.Requires{SameNode: []string{"optional"}}},
@@ -347,6 +354,7 @@ func TestSkippedPrerequisiteBlocks(t *testing.T) {
 }
 
 func TestFleetStageLoopRetryPreservesOutputsAndSelection(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t,
 		config.FleetStage{ID: "choose", Nodes: "c", Outputs: map[string]any{"nodes": []any{"b", "a"}}},
 		config.FleetStage{ID: "rollout", Loop: "{{ .outputs.choose.c.nodes }}", As: "app", Key: "{{ .app }}", FleetStages: []config.FleetStage{
@@ -397,6 +405,7 @@ func TestFleetStageLoopRetryPreservesOutputsAndSelection(t *testing.T) {
 }
 
 func TestDuplicateFleetStageKeysAndLoopOutputFailuresAreVisible(t *testing.T) {
+	t.Parallel()
 	for _, duplicate := range []bool{false, true} {
 		t.Run(fmt.Sprint(duplicate), func(t *testing.T) {
 			items := []any{"a", "b"}
@@ -424,6 +433,7 @@ func TestDuplicateFleetStageKeysAndLoopOutputFailuresAreVisible(t *testing.T) {
 // A selection, condition, loop, or output known only from an earlier fleet stage's
 // output fails with the YAML field that consumed it.
 func TestFleetStageSelectionErrorsNameTheirField(t *testing.T) {
+	t.Parallel()
 	at := func(fleetStage int, fields ...string) config.Sources {
 		sources := config.Sources{"": {File: "mmx.yml", Line: fleetStage + 4, Column: 3, Field: fmt.Sprintf("fleet_stages[%d]", fleetStage)}}
 		for _, field := range fields {
@@ -459,6 +469,7 @@ func TestFleetStageSelectionErrorsNameTheirField(t *testing.T) {
 // fails on the node as it is now is not checked, and the fleet stages after
 // it still run. Without that change, the check's failure stands.
 func TestDryrunCheckAfterAnEarlierFleetStageChangeIsNotChecked(t *testing.T) {
+	t.Parallel()
 	for _, earlier := range []bool{true, false} {
 		t.Run(fmt.Sprint(earlier), func(t *testing.T) {
 			release := filepath.Join(t.TempDir(), "release")
@@ -500,6 +511,7 @@ func TestDryrunCheckAfterAnEarlierFleetStageChangeIsNotChecked(t *testing.T) {
 }
 
 func TestDryrunOutputUnknownDoesNotBecomeFalse(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "must-not-exist")
 	c, r := fleet(t,
 		config.FleetStage{ID: "producer", Nodes: "a", NodeTasks: []config.Task{{ID: "command", Module: "shell", ModuleInputs: &modules.Shell{Script: "printf ready"}}}, Outputs: map[string]any{"value": "{{ .node_tasks.command.stdout }}"}},
@@ -523,6 +535,7 @@ func TestDryrunOutputUnknownDoesNotBecomeFalse(t *testing.T) {
 // In dryrun, work whose unmet prerequisites could not be checked (an entry, a
 // selection, or a loop iteration) is not_checked; any other unmet one blocks it.
 func TestDryrunRequiresNotCheckedPrerequisite(t *testing.T) {
+	t.Parallel()
 	for _, fail := range []bool{false, true} {
 		t.Run(fmt.Sprint(fail), func(t *testing.T) {
 			probe := func(nodes any) config.FleetStage {
@@ -570,6 +583,7 @@ func TestDryrunRequiresNotCheckedPrerequisite(t *testing.T) {
 }
 
 func TestStopBetweenIterationsKeepsFutureWorkRetryable(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "roll", Loop: []any{"a", "b"}, As: "app", Key: "{{ .app }}", FleetStages: []config.FleetStage{{ID: "setup", Nodes: "{{ .app }}"}}})
 	localNodes(&c, func(s config.FleetStage, en Entry) *protocol.Response {
 		if s.ID == "roll[a]/setup" {
@@ -597,6 +611,7 @@ func TestStopBetweenIterationsKeepsFutureWorkRetryable(t *testing.T) {
 }
 
 func TestNestedAndEmptyFleetStageLoops(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t,
 		config.FleetStage{ID: "outer", Loop: []any{"a", "b"}, As: "app", Key: "{{ .app }}", FleetStages: []config.FleetStage{
 			{ID: "inner", Loop: map[string]any{"z": 3, "a": 1}, As: "port", Key: "{{ .port.key }}", FleetStages: []config.FleetStage{
@@ -626,6 +641,7 @@ func TestNestedAndEmptyFleetStageLoops(t *testing.T) {
 }
 
 func TestRetryAfterDisconnectBeforeFirstLoopCompletion(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "roll", Loop: []any{"a", "b"}, As: "app", Key: "{{ .app }}", FleetStages: []config.FleetStage{{ID: "inspect", Nodes: "{{ .app }}", Outputs: map[string]any{"name": "{{ .app }}"}}}, Outputs: map[string]any{"name": "{{ .outputs.inspect[.app].name }}"}})
 	localNodes(&c, nil)
 	executeNode := c.executeNode
@@ -658,6 +674,7 @@ func TestRetryAfterDisconnectBeforeFirstLoopCompletion(t *testing.T) {
 }
 
 func TestLoopIterationWithUnansweredNodeJobStaysUncertain(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "roll", Loop: []any{"a"}, As: "app", Key: "{{ .app }}", FleetStages: []config.FleetStage{{ID: "inspect", Nodes: "{{ .app }}"}}})
 	answered := false
 	var calls []string
@@ -700,6 +717,7 @@ func rollout(t *testing.T) (Controller, *Run) {
 // A stop or stopping policy that ends a fleet stage loop records the work it kept
 // from starting, with its cause, so output shows it and retry selects it.
 func TestStoppedLoopRecordsUnstartedWork(t *testing.T) {
+	t.Parallel()
 	for _, variant := range []string{"stop_run", "stop"} {
 		t.Run(variant, func(t *testing.T) {
 			c, r := rollout(t)
@@ -757,6 +775,7 @@ func TestStoppedLoopRecordsUnstartedWork(t *testing.T) {
 // unselected, so retry resolves it from the outcomes current then instead of
 // acting on (or skipping) stop-time values.
 func TestSelectionReadingOutcomesWaitsForRetryAfterStop(t *testing.T) {
+	t.Parallel()
 	for _, variant := range []string{"stop", "stop_run"} {
 		t.Run(variant, func(t *testing.T) {
 			c, r := fleet(t,
@@ -812,6 +831,7 @@ func mustJob(job config.Job, err error) config.Job {
 }
 
 func TestNodeJobNamesTheAccountAndControllerMachineThatStartedIt(t *testing.T) {
+	t.Parallel()
 	account, hostName := startedBy()
 	if account == "" || hostName == "" {
 		t.Skip("account or host name unknown")

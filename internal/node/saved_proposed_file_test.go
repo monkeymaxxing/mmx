@@ -37,6 +37,7 @@ func (a *activationWithSavedFilesForTest) UseSavedFiles(previous, proposed strin
 }
 
 func TestSavedProposedFileReachesActivationAndRestoreAndIsRemoved(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name                   string
 		withSavedFiles, remove bool

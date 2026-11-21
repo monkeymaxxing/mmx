@@ -9,6 +9,7 @@ import (
 )
 
 func TestFactsAnswerWithTheNodesFactsAndChangeNothing(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir()}
 	snapshot, err := s.Facts(protocol.FactsRequest{Node: "web01"})
 	if err != nil || snapshot.Values["name"] != "web01" || snapshot.Values["arch"] != runtime.GOARCH || snapshot.CollectedAt.IsZero() {

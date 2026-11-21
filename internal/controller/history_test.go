@@ -30,6 +30,7 @@ func historyRun(t *testing.T, c Controller, id, status string, dry bool, complet
 }
 
 func TestHistoryPrunesCompletedRunsAndUnusedRunners(t *testing.T) {
+	t.Parallel()
 	c := Controller{State: t.TempDir()}
 	now := time.Now().UTC()
 	old, recent := now.Add(-48*time.Hour), now.Add(-time.Hour)
@@ -100,6 +101,7 @@ func TestHistoryPrunesCompletedRunsAndUnusedRunners(t *testing.T) {
 }
 
 func TestHistoryForeverAndActiveUseDeferCleanup(t *testing.T) {
+	t.Parallel()
 	c := Controller{State: t.TempDir()}
 	now := time.Now().UTC()
 	old := historyRun(t, c, "01-old", "failed", false, now.Add(-48*time.Hour), "")
@@ -132,6 +134,7 @@ func TestHistoryForeverAndActiveUseDeferCleanup(t *testing.T) {
 // A retry stopped before a queued node is admitted keeps that node's earlier
 // result instead of replacing it with the stop.
 func TestStoppedRetryKeepsUnstartedNodesResult(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "setup", Nodes: "all", MaxNodesAtOnce: "1", OnNodeFailure: "continue"})
 	// First run: every host fails.
 	c.executeNode = func(_ context.Context, _ *Run, _ config.FleetStage, en Entry, _ bool, _ func(Entry) error) (Entry, error) {
@@ -167,6 +170,7 @@ func TestStoppedRetryKeepsUnstartedNodesResult(t *testing.T) {
 }
 
 func TestCompletionAgeSurvivesInspectionAndResetsOnRetry(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "setup", Nodes: "all"})
 	old := time.Now().UTC().Add(-48 * time.Hour)
 	r.Status, r.Finished = "failed", &old
@@ -208,6 +212,7 @@ func TestCompletionAgeSurvivesInspectionAndResetsOnRetry(t *testing.T) {
 }
 
 func TestLatestSuccessfulRunDoesNotReviveOlderFailure(t *testing.T) {
+	t.Parallel()
 	c := Controller{State: t.TempDir(), Selection: Identity{"/project/mmx.yml", "example", "/project/nodes.yml", ""}}
 	content := "v1"
 	p := config.Project{Project: "example", MaxNodesAtOnce: 1, FleetStages: []config.FleetStage{{ID: "setup", Nodes: "all", NodeTasks: []config.Task{{ID: "config", Module: "file", ModuleInputs: &modules.File{Mode: "0644", Path: "/etc/example", Content: &content}}}}}}
@@ -251,6 +256,7 @@ func TestLatestSuccessfulRunDoesNotReviveOlderFailure(t *testing.T) {
 	}
 }
 func TestLatestRetryIsScopedToEntryPointProjectAndInventory(t *testing.T) {
+	t.Parallel()
 	c := Controller{State: t.TempDir(), Selection: Identity{"/project/a.yml", "a", "/project/production.yml", ""}}
 	p := config.Project{Project: "a", MaxNodesAtOnce: 1, FleetStages: []config.FleetStage{{ID: "setup", Nodes: "all"}}}
 	inv := config.Inventory{Nodes: map[string]config.Node{"node": {Address: "node"}}}
@@ -282,6 +288,7 @@ func TestLatestRetryIsScopedToEntryPointProjectAndInventory(t *testing.T) {
 // A run whose controller was lost while its job ran stays kept, however old,
 // so `mmx status` or `mmx resume` can still confirm its work.
 func TestPruneKeepsRunsWithUnconfirmedWork(t *testing.T) {
+	t.Parallel()
 	c := Controller{State: t.TempDir()}
 	now := time.Now().UTC()
 	old := now.Add(-48 * time.Hour)
@@ -360,6 +367,7 @@ func TestStatusFailsUnconfirmedJobOnReplacedNode(t *testing.T) {
 // can, refuses chmod with "operation not permitted". A lock file that links
 // to /dev/null, which root owns, gets the same refusal on any system.
 func TestHistoryNamesAFileSystemThatRefusesFilePermissions(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("as root, the chmod would change the permissions of /dev/null")
 	}
@@ -383,6 +391,7 @@ func TestHistoryNamesAFileSystemThatRefusesFilePermissions(t *testing.T) {
 // earlier version wrote, stops cleanup until the person removes it: every
 // such run is named, and nothing is removed meanwhile.
 func TestPruneNamesUnreadableRunsAndRemovesNothing(t *testing.T) {
+	t.Parallel()
 	c := Controller{State: t.TempDir()}
 	now := time.Now().UTC()
 	old := now.Add(-48 * time.Hour)

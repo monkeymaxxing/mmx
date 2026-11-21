@@ -13,6 +13,7 @@ import (
 // setup wrote. One interrupted after writing the unit left the old endpoint
 // running with an unchanged unit on disk.
 func TestEndpointRestartFollowsRunningProcess(t *testing.T) {
+	t.Parallel()
 	binary := "/opt/mmx/bin/new/mmx-runner"
 	command := []string{binary, "serve", "22"}
 	current := endpointState{Active: true, Executable: binary, Command: command}
@@ -44,6 +45,7 @@ func TestEndpointRestartFollowsRunningProcess(t *testing.T) {
 // that an earlier MMX wrote without the comment still counts as MMX's, so
 // setup does not add a second line.
 func TestManagedKeyLineHasCommentAndOldLineStillCounts(t *testing.T) {
+	t.Parallel()
 	public, _, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)

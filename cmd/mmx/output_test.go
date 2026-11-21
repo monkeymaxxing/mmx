@@ -19,6 +19,7 @@ import (
 )
 
 func TestProgressExplainsStopAndSummaryCountsNodesAcrossFleetStages(t *testing.T) {
+	t.Parallel()
 	r := &controller.Run{ID: "example", Entries: []controller.Entry{
 		{Node: "a", FleetStage: "first", Response: protocol.Response{Status: "succeeded"}},
 		{Node: "a", FleetStage: "second", Response: protocol.Response{Status: "pending"}},
@@ -119,6 +120,7 @@ func TestARunReportStartsWithAPlainSummaryForEachServer(t *testing.T) {
 }
 
 func TestCanceledConnectionDoesNotImplyRemoteWork(t *testing.T) {
+	t.Parallel()
 	r := &controller.Run{StopRequested: true, Entries: []controller.Entry{{Node: "web", FleetStage: "setup", Response: protocol.Response{Status: "running"}}}}
 	var out bytes.Buffer
 	activeDetails(&out, r)
@@ -132,6 +134,7 @@ func TestCanceledConnectionDoesNotImplyRemoteWork(t *testing.T) {
 }
 
 func TestFileChangesShowSummaryDiffAndLoopLocation(t *testing.T) {
+	t.Parallel()
 	r := protocol.Result{Task: "files[config]", Change: "would_change", FileChange: &protocol.FileChange{
 		Path: "/etc/app", Action: "update", Before: &protocol.FileState{Kind: "file", Size: 4, Mode: "0644"}, After: &protocol.FileState{Kind: "file", Size: 4, Mode: "0640"}, Diff: "--- before\n+++ after\n-old\n+new\n",
 	}}
@@ -158,6 +161,7 @@ func TestFileChangesShowSummaryDiffAndLoopLocation(t *testing.T) {
 // A file from node paths shows SHA-256 values, a kept original shows where it
 // goes, and a link that replaces a file says so.
 func TestFileChangesShowDigestsCopiesAndReplacedFiles(t *testing.T) {
+	t.Parallel()
 	r := protocol.Result{Task: "certificate", Change: "would_change", FileChange: &protocol.FileChange{
 		Path: "/etc/haproxy/site.pem", Action: "update", OriginalFileCopiedTo: "/etc/haproxy/site.pem.original",
 		Before: &protocol.FileState{Kind: "file", Size: 4, Mode: "0640", SHA256: "aaaa"}, After: &protocol.FileState{Kind: "file", Size: 9, Mode: "0640", SHA256: "bbbb"},
@@ -180,6 +184,7 @@ func TestFileChangesShowDigestsCopiesAndReplacedFiles(t *testing.T) {
 }
 
 func TestDirectorySummaryAndBoundedExamples(t *testing.T) {
+	t.Parallel()
 	r := protocol.Result{Task: "permissions", Status: "succeeded", Change: "would_change", DirectoryChange: &protocol.DirectoryChange{
 		Path: "/srv/app", Directories: 2, Files: 30, Changes: 32, SkippedSymlinks: 1,
 		Examples: []protocol.FileChange{{Path: "/srv/app", Action: "update", Before: &protocol.FileState{Kind: "directory", Mode: "0755"}, After: &protocol.FileState{Kind: "directory", Mode: "0750"}}},
@@ -230,6 +235,7 @@ func TestDirectorySummaryAndBoundedExamples(t *testing.T) {
 }
 
 func TestActiveDetailsShowsAggregateTransferProgress(t *testing.T) {
+	t.Parallel()
 	var out strings.Builder
 	r := &controller.Run{Entries: []controller.Entry{{FleetStage: "copy", Node: "web", JobID: "job", Response: protocol.Response{Status: "running"}, Transfer: &controller.TransferProgress{Bytes: 18 * 1024 * 1024, Total: 64 * 1024 * 1024, Completed: 1, Files: 2}}}}
 	activeDetails(&out, r)
@@ -241,6 +247,7 @@ func TestActiveDetailsShowsAggregateTransferProgress(t *testing.T) {
 // Failed, prerequisite-blocked, and unstarted servers are counted apart; a
 // finished run never calls a server waiting.
 func TestSummarySeparatesFailedBlockedAndUnstarted(t *testing.T) {
+	t.Parallel()
 	r := &controller.Run{ID: "x", Status: "failed", Entries: []controller.Entry{
 		{FleetStage: "migrate", Node: "db", NodeJobAttempt: 1, Response: protocol.Response{Status: "failed"}},
 	}}
@@ -266,6 +273,7 @@ func TestSummarySeparatesFailedBlockedAndUnstarted(t *testing.T) {
 // (controller TestStoppedLoopRecordsUnstartedWork): the drained app is not
 // finished, and the iteration that never started is listed with its cause.
 func TestSummaryShowsWorkAStoppedLoopKeptFromStarting(t *testing.T) {
+	t.Parallel()
 	for _, variant := range []string{"stop_run", "stop"} {
 		t.Run(variant, func(t *testing.T) {
 			cause, status, update := "not started: stop requested", "stopped", protocol.Response{Status: "stopped", Error: "not started: stop requested"}

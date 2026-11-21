@@ -9,6 +9,7 @@ import (
 )
 
 func TestNewAttemptUsesSavedDefinitionsAndCurrentRunOutputs(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "consume", Nodes: "a", NodeTasks: []config.Task{{Show: "{{ .outputs.produce.a.number }}"}}})
 	r.Project.Vars = map[string]any{"large": json.Number("9007199254740993")}
 	if err := c.createRun(r); err != nil {

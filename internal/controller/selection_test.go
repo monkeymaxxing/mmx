@@ -65,6 +65,7 @@ func (rec *recorder) nodes() []string {
 // blocks work that reads them, naming the option, and stays with the run for
 // resume.
 func TestExceptNodesAndOnlyFleetStagesSelectTheRun(t *testing.T) {
+	t.Parallel()
 	c, r := playbookRun(t, config.Project{OnlyFleetStages: []string{"network", "app", "report"}, FleetStages: []config.FleetStage{
 		{ID: "ruby", Nodes: "all"},
 		{ID: "network", Nodes: "all", ExceptNodes: []any{"virtual_machines"}},
@@ -251,6 +252,7 @@ func TestAFleetStageThatMaySelectNodesNeedsItsSecrets(t *testing.T) {
 // earlier record until a resume succeeds there; a record that cannot be
 // written is housekeeping. A dryrun records nothing.
 func TestLastSuccessfulRunIsRecordedWhereEveryFleetStageSucceeded(t *testing.T) {
+	t.Parallel()
 	project := config.Project{FleetStages: []config.FleetStage{
 		{ID: "setup", Nodes: "all"},
 		{ID: "deploy", Nodes: []any{"a", "b"}},
@@ -312,6 +314,7 @@ func TestLastSuccessfulRunIsRecordedWhereEveryFleetStageSucceeded(t *testing.T) 
 // that fleet stage may have selected any node; its resume does. A run-command
 // run never records.
 func TestLastSuccessfulRunNeedsEverySelectionResolved(t *testing.T) {
+	t.Parallel()
 	c, r := playbookRun(t, config.Project{FleetStages: []config.FleetStage{
 		{ID: "probe", Nodes: []any{"a", "b"}, MaxNodesAtOnce: "1"},
 		{ID: "follow", Loop: "{{ .fleet_stages.probe }}", As: "h", Key: "{{ .h.key }}", FleetStages: []config.FleetStage{{ID: "act", Nodes: "{{ .h.key }}"}}},
@@ -356,6 +359,7 @@ func TestLastSuccessfulRunNeedsEverySelectionResolved(t *testing.T) {
 // when the loop's own outputs fail. Neither its loop node nor its helper node
 // records the run then; the loop node of a successful iteration does.
 func TestLastSuccessfulRunNeedsEveryIterationANodeTookPartIn(t *testing.T) {
+	t.Parallel()
 	c, r := playbookRun(t, config.Project{FleetStages: []config.FleetStage{
 		{ID: "roll", ForEachNode: []any{"a", "b"}, As: "app", Outputs: map[string]any{"name": "{{ .vars.names[.app] }}"}, FleetStages: []config.FleetStage{
 			{ID: "drain", Nodes: "c"}, {ID: "update", Nodes: "{{ .app }}"},
@@ -387,6 +391,7 @@ func TestLastSuccessfulRunNeedsEveryIterationANodeTookPartIn(t *testing.T) {
 // Without the setting, a selection that resolves empty during the run fails.
 // A fleet stage that selects nodes ignores the setting.
 func TestAFleetStageThatSelectsNoNodesIsSkippedByTheRun(t *testing.T) {
+	t.Parallel()
 	c, r := playbookRun(t, config.Project{FleetStages: []config.FleetStage{
 		{ID: "empty_group", Nodes: "virtual_machines", ExceptNodes: "b", SkipWhenNoNodesAreSelected: true, Outputs: map[string]any{"port": 80}},
 		{ID: "gate", Nodes: "a", Outputs: map[string]any{"none": []any{}}},

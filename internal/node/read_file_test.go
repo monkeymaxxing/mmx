@@ -10,6 +10,7 @@ import (
 )
 
 func TestReadFileAnswersAsReadFileReads(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "token")
 	if err := os.WriteFile(path, []byte("token"), 0600); err != nil {
 		t.Fatal(err)

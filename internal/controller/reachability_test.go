@@ -49,6 +49,7 @@ func counted(attempt confirmationAttempt) confirmationAnswer {
 }
 
 func TestConfirmationRepeatsAreSparseAndBounded(t *testing.T) {
+	t.Parallel()
 	s, now := scheduleFor(t, pendingConfirmation(protocol.ConfirmationBeforeChange, protocol.ConnectionSSH, protocol.ConnectionHTTPS))
 	attempts, _ := s.due(now, nil)
 	if len(attempts) != 2 {
@@ -74,6 +75,7 @@ func TestConfirmationRepeatsAreSparseAndBounded(t *testing.T) {
 }
 
 func TestHealthyBeforeChangeProgressNeverSpeculatesAfterChange(t *testing.T) {
+	t.Parallel()
 	s, now := scheduleFor(t, pendingConfirmation(protocol.ConfirmationBeforeChange, protocol.ConnectionSSH))
 	attempts, _ := s.due(now, nil)
 	s.answered(counted(attempts[0]), now)
@@ -90,6 +92,7 @@ func TestHealthyBeforeChangeProgressNeverSpeculatesAfterChange(t *testing.T) {
 }
 
 func TestLostBeforeChangeAnswerStillAsksReadinessAtDeadline(t *testing.T) {
+	t.Parallel()
 	s, now := scheduleFor(t, pendingConfirmation(protocol.ConfirmationBeforeChange, protocol.ConnectionSSH))
 	first, _ := s.due(now, nil)
 	s.answered(confirmationAnswer{attempt: first[0], err: io.EOF}, now)
@@ -108,6 +111,7 @@ func TestLostBeforeChangeAnswerStillAsksReadinessAtDeadline(t *testing.T) {
 }
 
 func TestAfterChangeRequirementComesFromNodeAndCannotExpand(t *testing.T) {
+	t.Parallel()
 	before := pendingConfirmation(protocol.ConfirmationBeforeChange, protocol.ConnectionSSH, protocol.ConnectionHTTPS)
 	s, now := scheduleFor(t, before)
 	after := *before
@@ -132,6 +136,7 @@ func TestAfterChangeRequirementComesFromNodeAndCannotExpand(t *testing.T) {
 }
 
 func TestConfirmationDeadlinesAccountForSkewAndOnlyTighten(t *testing.T) {
+	t.Parallel()
 	p := pendingConfirmation(protocol.ConfirmationBeforeChange, protocol.ConnectionSSH)
 	p.NodeTime = p.NodeTime.Add(24 * time.Hour)
 	p.ConfirmationDeadline = p.NodeTime.Add(40 * time.Second)
@@ -164,6 +169,7 @@ func TestConfirmationDeadlinesAccountForSkewAndOnlyTighten(t *testing.T) {
 }
 
 func TestConfirmationRejectsOtherChangePhaseAndKindAnswers(t *testing.T) {
+	t.Parallel()
 	for _, wrong := range []string{"job", "change", "phase", "kind"} {
 		t.Run(wrong, func(t *testing.T) {
 			s, now := scheduleFor(t, pendingConfirmation(protocol.ConfirmationBeforeChange, protocol.ConnectionSSH))
@@ -188,6 +194,7 @@ func TestConfirmationRejectsOtherChangePhaseAndKindAnswers(t *testing.T) {
 }
 
 func TestSequentialChangesDoNotShareConfirmations(t *testing.T) {
+	t.Parallel()
 	p := pendingConfirmation(protocol.ConfirmationBeforeChange, protocol.ConnectionSSH)
 	s, now := scheduleFor(t, p)
 	first, _ := s.due(now, nil)
@@ -207,6 +214,7 @@ func TestSequentialChangesDoNotShareConfirmations(t *testing.T) {
 }
 
 func TestConfirmationTrustRejectionStopsOnlyThatKind(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []error{&endpoint.IdentityError{Reason: "wrong pin"}, &endpoint.HTTPError{Status: 403, Reason: "not authorized"}, &sshError{message: "host key changed"}} {
 		s, now := scheduleFor(t, pendingConfirmation(protocol.ConfirmationBeforeChange, protocol.ConnectionSSH, protocol.ConnectionHTTPS))
 		attempts, _ := s.due(now, nil)
@@ -220,6 +228,7 @@ func TestConfirmationTrustRejectionStopsOnlyThatKind(t *testing.T) {
 }
 
 func TestFreshSSHOptionsOverrideConfigurationAndBoundConnectTimeout(t *testing.T) {
+	t.Parallel()
 	configPath := filepath.Join(t.TempDir(), "ssh_config")
 	if err := os.WriteFile(configPath, []byte("Host *\n ControlMaster yes\n ControlPath /tmp/forbidden\n ControlPersist 600\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -303,6 +312,7 @@ printf '%s\n' `+quote(string(raw)))
 }
 
 func TestHTTPSConfirmationIgnoresOrdinarySSHDecisionAndNeverFallsBack(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []error{io.EOF, &endpoint.IdentityError{Reason: "wrong pin"}, &endpoint.HTTPError{Status: 403, Reason: "not authorized"}} {
 		created := 0
 		conn := &Connection{Transport: "ssh", FallbackReason: "HTTPS unavailable", fallback: func(context.Context) (*sshSession, error) {
@@ -321,6 +331,7 @@ func TestHTTPSConfirmationIgnoresOrdinarySSHDecisionAndNeverFallsBack(t *testing
 }
 
 func TestSSHOnlyJobAdvertisesNoHTTPSAndCannotScheduleIt(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "setup", Nodes: "a"})
 	_ = c
 	h := r.Inventory.Nodes["a"]
@@ -338,6 +349,7 @@ func TestSSHOnlyJobAdvertisesNoHTTPSAndCannotScheduleIt(t *testing.T) {
 }
 
 func TestFollowerSerializesKindsAndCancelsAnOldChange(t *testing.T) {
+	t.Parallel()
 	started := make(chan confirmationAttempt, 4)
 	var active atomic.Int32
 	var overlap atomic.Bool
@@ -378,6 +390,7 @@ func TestFollowerSerializesKindsAndCancelsAnOldChange(t *testing.T) {
 }
 
 func TestFinishedChangeDoesNotBoundLaterOrdinaryTasks(t *testing.T) {
+	t.Parallel()
 	f := followConfirmations(context.Background(), nil, confirmationJob, true, func(ctx context.Context, _ protocol.ReachabilityConfirmationRequest, _ protocol.ConnectionKind) (protocol.ReachabilityConfirmationResponse, error) {
 		<-ctx.Done()
 		return protocol.ReachabilityConfirmationResponse{}, ctx.Err()
@@ -519,6 +532,7 @@ if test -f `+quote(sshAfter)+` && test -f `+quote(httpsAfter)+`; then printf '%s
 }
 
 func TestStopCancelsConfirmationsWhileCollectingRestoreResult(t *testing.T) {
+	t.Parallel()
 	p := pendingConfirmation(protocol.ConfirmationAfterChange, protocol.ConnectionHTTPS)
 	started, canceled := make(chan struct{}), make(chan struct{})
 	stopped := make(chan struct{})
@@ -694,6 +708,7 @@ func TestSSHOnlyConnectionConstructsNoHTTPSConfirmationClient(t *testing.T) {
 }
 
 func TestLostRestoreResultCollectionHasAFiniteBound(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []protocol.ConfirmationPhase{protocol.ConfirmationBeforeChange, protocol.ConfirmationAfterChange} {
 		t.Run(string(phase), func(t *testing.T) {
 			p := pendingConfirmation(phase, protocol.ConnectionHTTPS)
@@ -804,6 +819,7 @@ printf '%s\n' `+quote(string(running))+`;;
 }
 
 func TestRecoveredBeforeChangeProgressCancelsReadinessRequest(t *testing.T) {
+	t.Parallel()
 	started, canceled := make(chan struct{}), make(chan struct{})
 	f := followConfirmations(context.Background(), nil, confirmationJob, true, nil, func(ctx context.Context, jobID string, kind protocol.ConnectionKind) (protocol.Response, error) {
 		close(started)
@@ -831,6 +847,7 @@ func TestRecoveredBeforeChangeProgressCancelsReadinessRequest(t *testing.T) {
 }
 
 func TestStopRequestObeysRestoreCollectionBound(t *testing.T) {
+	t.Parallel()
 	p := pendingConfirmation(protocol.ConfirmationAfterChange, protocol.ConnectionHTTPS)
 	p.ConfirmationDeadline = p.NodeTime.Add(-restoreCollectionAllowance - time.Second)
 	p.LatestAfterChangeConfirmationDeadline = p.ConfirmationDeadline
@@ -855,6 +872,7 @@ func TestStopRequestObeysRestoreCollectionBound(t *testing.T) {
 }
 
 func TestConnectionOpenedBeforeActivationCannotConfirmAfterActivation(t *testing.T) {
+	t.Parallel()
 	// The old connection survives activation. Every connection opened afterwards
 	// fails. Delivery on the old connection is held until activation finishes.
 	opened, deliver := make(chan struct{}), make(chan struct{})
@@ -942,6 +960,7 @@ func TestConnectionOpenedBeforeActivationCannotConfirmAfterActivation(t *testing
 }
 
 func TestAfterChangeAttemptsRepeatAfterFailureWithTenSecondSpacing(t *testing.T) {
+	t.Parallel()
 	s, now := scheduleFor(t, pendingConfirmation(protocol.ConfirmationAfterChange, protocol.ConnectionSSH))
 	first, _ := s.due(now, nil)
 	if len(first) != 1 || first[0].askReadiness {
@@ -963,6 +982,7 @@ func TestAfterChangeAttemptsRepeatAfterFailureWithTenSecondSpacing(t *testing.T)
 }
 
 func TestFollowerRepeatsAfterChangeWithoutAnyMoreProgressAnswers(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const expectedConfirmationInterval = 10 * time.Second
 		started := make(chan time.Time, 2)
@@ -1011,6 +1031,7 @@ func TestFollowerRepeatsAfterChangeWithoutAnyMoreProgressAnswers(t *testing.T) {
 }
 
 func TestReadinessAnswerMustNameCurrentJobChangeAndAfterPhase(t *testing.T) {
+	t.Parallel()
 	for _, wrong := range []string{"job", "change", "phase"} {
 		t.Run(wrong, func(t *testing.T) {
 			p := pendingConfirmation(protocol.ConfirmationBeforeChange, protocol.ConnectionSSH)
@@ -1038,6 +1059,7 @@ func TestReadinessAnswerMustNameCurrentJobChangeAndAfterPhase(t *testing.T) {
 }
 
 func TestReadinessRequestsStopAtLatestUnannouncedAfterChangeDeadline(t *testing.T) {
+	t.Parallel()
 	p := pendingConfirmation(protocol.ConfirmationBeforeChange, protocol.ConnectionSSH)
 	p.ConfirmationDeadline = p.NodeTime.Add(5 * time.Second)
 	p.LatestAfterChangeConfirmationDeadline = p.NodeTime.Add(26 * time.Second)
@@ -1067,6 +1089,7 @@ func TestReadinessRequestsStopAtLatestUnannouncedAfterChangeDeadline(t *testing.
 }
 
 func TestStopStillCollectsFinishedJobsRunningRestore(t *testing.T) {
+	t.Parallel()
 	started, stopped := make(chan struct{}), make(chan struct{})
 	response := protocol.Response{ID: confirmationJob, Status: "failed", Error: "node job worker interrupted", OwedRestores: []protocol.OwedRestore{{OwedRestoreID: confirmationChange, RestoreStatus: "running"}}}
 	var requests int
@@ -1139,6 +1162,8 @@ func TestRestoreCollectionTimeoutWithoutPendingConfirmationExplainsRecovery(t *t
 	}
 }
 
+// This test reads the stacks of every goroutine in the process, so it stays
+// serial: a parallel test that runs a confirmation follower would fail it.
 func TestOrdinaryNodeJobStartsNoConfirmationFollower(t *testing.T) {
 	conn := &Connection{Transport: "https", prepareConfirmationSSH: func(context.Context) (*sshSession, error) {
 		t.Fatal("ordinary job prepared confirmation SSH")
@@ -1175,6 +1200,7 @@ func TestOrdinaryHTTPSConnectionClosesSetupSSHBeforeAnyProtectedChange(t *testin
 }
 
 func TestControllerMachineConfirmsOnlyAfterRequiredInventoryNodesAnswerAgain(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := &Run{Limit: []string{"util01"}, Project: config.Project{MaxNodesAtOnce: 2, FleetStages: []config.FleetStage{{ID: "network", Nodes: "util01"}}}, Inventory: config.Inventory{Nodes: map[string]config.Node{
 			"util01": {}, "app01": {}, "db01": {}, "offline01": {}, "util01-alias": {}, "util01-clone": {},
@@ -1273,6 +1299,7 @@ func TestControllerMachineConfirmsOnlyAfterRequiredInventoryNodesAnswerAgain(t *
 }
 
 func TestControllerMachineUnreachableInventoryNodeFailsWithoutConfirmation(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		var after, beforeConfirmed atomic.Bool
 		var afterConfirmations atomic.Int32
@@ -1342,6 +1369,7 @@ func TestControllerMachineUnreachableInventoryNodeFailsWithoutConfirmation(t *te
 // ID and boot ID. A clone of the controller machine's image shares the machine
 // ID but boots its own kernel, so it is an ordinary node too.
 func TestOrdinaryNodeOpensNoInventoryConnections(t *testing.T) {
+	t.Parallel()
 	c := Controller{controllerMachine: func() (protocol.ControllerMachine, error) { return testControllerMachine, nil }, probeInventoryNode: func(context.Context, *Run, string) (bootedMachine, error) {
 		t.Fatal("ordinary node probed inventory")
 		return bootedMachine{}, nil
@@ -1372,6 +1400,7 @@ func TestOrdinaryNodeOpensNoInventoryConnections(t *testing.T) {
 }
 
 func TestControllerMachineAfterChangeWithoutBaselineDoesNotConfirm(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		g := &inventoryReachability{nodes: []string{"db01"}, limit: 1, probe: func(context.Context, string) (bootedMachine, error) {
 			t.Error("after-change probe tried to replace missing before-change evidence")
@@ -1393,6 +1422,7 @@ func TestControllerMachineAfterChangeWithoutBaselineDoesNotConfirm(t *testing.T)
 }
 
 func TestInventoryProbesWaitForAfterChangeAnnouncement(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		var probes atomic.Int32
 		var announceAfter atomic.Bool
@@ -1427,6 +1457,7 @@ func TestInventoryProbesWaitForAfterChangeAnnouncement(t *testing.T) {
 }
 
 func TestInventoryFailureNamesStayVisibleWithoutRevealingSecretDiagnostics(t *testing.T) {
+	t.Parallel()
 	response := protocol.Response{Results: []protocol.Result{{Status: "failed", Secret: true, Tries: []protocol.Result{{Status: "failed", Reason: "secret diagnostic", OwedRestore: &protocol.OwedRestore{OwedRestoreID: confirmationChange}}}}}}
 	failures := map[string]string{confirmationChange: "The controller machine could not reach node db01."}
 	held := response // The fleet scheduler may still display the previous snapshot.
@@ -1461,6 +1492,7 @@ func TestStatusRefreshKeepsControllerMachineReachabilityFailure(t *testing.T) {
 }
 
 func TestControllerMachineCannotBuildBaselineAcrossActivation(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
 		g := &inventoryReachability{nodes: []string{"db01"}, limit: 1, probe: func(context.Context, string) (bootedMachine, error) {

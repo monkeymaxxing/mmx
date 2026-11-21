@@ -18,6 +18,7 @@ import (
 )
 
 func TestJobDeliversOnlyAssignedSecretInputs(t *testing.T) {
+	t.Parallel()
 	shared := &value.Secret{Name: "shared", Data: map[string]any{"token": "shared-token"}, Available: true}
 	a := &value.Secret{Name: "a", Data: "only-a", Available: true}
 	b := &value.Secret{Name: "b", Data: "only-b", Available: true}
@@ -60,6 +61,7 @@ func TestJobDeliversOnlyAssignedSecretInputs(t *testing.T) {
 // references, and reads them through the same paths. A node-only selector
 // still sends the whole subtree beneath it.
 func TestKnownSelectorsDeliverOnlyTheSelectedPartOfASecret(t *testing.T) {
+	t.Parallel()
 	scope := func() map[string]any {
 		return map[string]any{"secrets": map[string]any{
 			"passwords": &value.Secret{Name: "passwords", Data: map[string]any{"a": "pass-a", "b": "pass-b"}, Available: true},
@@ -168,6 +170,7 @@ func TestControllerValuesSelectingASecretFieldReachTheNode(t *testing.T) {
 // Node-only selectors cannot be resolved on the controller, so a reference
 // delivers everything under its static prefix and the node selects from it.
 func TestDynamicSelectorsDeliverTheirStaticPrefix(t *testing.T) {
+	t.Parallel()
 	passwords := &value.Secret{Name: "passwords", Data: map[string]any{"x": "pass-x", "y": "pass-y"}, Available: true}
 	j := config.Job{ID: "dynamic", Node: "a", Scope: map[string]any{
 		"secrets": map[string]any{"passwords": passwords, "unused": value.Sensitive("unused-secret")},
@@ -203,6 +206,7 @@ func TestDynamicSelectorsDeliverTheirStaticPrefix(t *testing.T) {
 // A variable selects on the controller only while no task in the job can
 // reassign it; otherwise the node chooses within the whole collection.
 func TestVariableSelectorsFollowOnlyStableValues(t *testing.T) {
+	t.Parallel()
 	peers := map[string]any{"a": map[string]any{"token": value.Sensitive("peer-a")}, "b": map[string]any{"token": value.Sensitive("peer-b")}}
 	use := config.Task{Module: "shell", ModuleInputs: &modules.Shell{Script: "true", Env: map[string]any{"TOKEN": "{{ .outputs.peers[.vars.peer].token }}"}}}
 	for _, tc := range []struct {
@@ -358,6 +362,7 @@ func runOnNode(ctx context.Context, r *Run, fleetStage config.FleetStage, en Ent
 // delivery sends nothing for it. A selector that reads a node-only value, even
 // through a nested selector, still delivers the subtree the node selects in.
 func TestUnresolvableSelectorsDeliverNothing(t *testing.T) {
+	t.Parallel()
 	inspect := map[string]any{"a": map[string]any{"token": value.Sensitive("token-a")}, "b": map[string]any{"token": value.Sensitive("token-b")}, "c": map[string]any{"token": value.Sensitive("token-c")}}
 	for name, tc := range map[string]struct {
 		ref         string
@@ -394,6 +399,7 @@ func TestUnresolvableSelectorsDeliverNothing(t *testing.T) {
 // index with keys the controller resolves selects like a selector path, so a
 // node receives only its own export and still renders it.
 func TestIndexDeliversOnlyTheSelectedExport(t *testing.T) {
+	t.Parallel()
 	inspect := map[string]any{"a": map[string]any{"token": value.Sensitive("token-a")}, "b": map[string]any{"token": value.Sensitive("token-b")}}
 	for _, source := range []string{`{{ (index .outputs.inspect .node.name).token }}`, `{{ index .outputs.inspect .node.name "token" }}`} {
 		path := filepath.Join(t.TempDir(), "token")
@@ -529,6 +535,7 @@ func TestRunFailingBeforeAnyNodeJobSavesNoRun(t *testing.T) {
 
 // A run that started node jobs and then failed stays saved, so it can be resumed.
 func TestRunFailingAfterNodeJobsStartedStaysSaved(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "first", Nodes: "a", NodeTasks: []config.Task{{Show: "work"}}})
 	c.executeNode = func(_ context.Context, _ *Run, _ config.FleetStage, en Entry, _ bool, _ func(Entry) error) (Entry, error) {
 		en.Response = protocol.Response{Status: "failed", Error: "fixture failure"}

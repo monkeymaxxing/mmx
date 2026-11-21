@@ -13,6 +13,7 @@ import (
 )
 
 func TestRunExitCodes(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, status    string
 		dryrun, pending bool
@@ -50,6 +51,7 @@ func TestRunExitCodes(t *testing.T) {
 }
 
 func TestUsageConfigurationAndCanceledPreparationCodes(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{"unknown"}, {"run", "--invalid"}, {"validate", "--file", t.TempDir() + "/missing.yml"}, {"init", "unexpected"}, {"version", "--invalid"}, {"module-json", "get", "--invalid"}} {
 		code, err := run(context.Background(), args)
 		if code != 4 || err == nil {
@@ -197,6 +199,7 @@ func TestUnfinishedDryrunDoesNotOfferResume(t *testing.T) {
 
 // The help text names every case of exit codes 2, 3, and 4 that the code uses.
 func TestHelpExitCodeTableNamesRefusedFleetStageFilter(t *testing.T) {
+	t.Parallel()
 	for _, want := range []string{"--only-fleet-stages", "inspected no nodes"} {
 		if !strings.Contains(exitCodeHelp, want) {
 			t.Errorf("exit code help lacks %q", want)

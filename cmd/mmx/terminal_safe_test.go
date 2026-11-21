@@ -87,6 +87,7 @@ func TestHumanOutputEscapesControlCharactersFromNodes(t *testing.T) {
 
 // An error message that quotes node output is escaped where mmx prints it.
 func TestErrorMessageQuotingNodeOutputIsEscaped(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	printError(&out, errors.New("ssh said: \x1b]0;pwned\x07\nsecond line"))
 	if got, want := out.String(), "mmx: ssh said: \\x1b]0;pwned\\a\nsecond line\n"; got != want {
@@ -95,6 +96,7 @@ func TestErrorMessageQuotingNodeOutputIsEscaped(t *testing.T) {
 }
 
 func TestEscapeControlCharacters(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"plain é — ok\n\t": "plain é — ok\n\t",
 		"\x1b[31m":         `\x1b[31m`,
@@ -113,6 +115,7 @@ func TestEscapeControlCharacters(t *testing.T) {
 // A full difference is copied in chunks; a character split between chunks is
 // not mistaken for invalid bytes.
 func TestCopyEscapedKeepsCharactersSplitBetweenReads(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	if err := copyEscaped(&out, iotest.OneByteReader(strings.NewReader("é—\x1b[2Kok\xe2"))); err != nil {
 		t.Fatal(err)

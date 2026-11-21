@@ -162,6 +162,7 @@ func confirm(t *testing.T, s Server, r owedRestoreRecord, phase protocol.Confirm
 }
 
 func TestBeforeChangeFreezesExactlyConfirmedConnections(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name                string
 		eligible, confirmed []protocol.ConnectionKind
@@ -198,6 +199,7 @@ func TestBeforeChangeFreezesExactlyConfirmedConnections(t *testing.T) {
 }
 
 func TestConfirmationCannotSelectAnotherJobChangePhaseOrConnection(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name   string
 		phase  string
@@ -230,6 +232,7 @@ func TestConfirmationCannotSelectAnotherJobChangePhaseOrConnection(t *testing.T)
 }
 
 func TestRepeatedConfirmationSurvivesLostResponseAndAcceptance(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	r := f.record(t, waitingAfterChange, protocol.ConnectionSSH, protocol.ConnectionHTTPS)
 	for _, kind := range []protocol.ConnectionKind{protocol.ConnectionSSH, protocol.ConnectionSSH, protocol.ConnectionHTTPS, protocol.ConnectionHTTPS} {
@@ -261,6 +264,7 @@ func (c *lockWaitBarrier) Done() <-chan struct{} {
 }
 
 func TestConfirmationAndExpiryHaveOneDurableWinner(t *testing.T) {
+	t.Parallel()
 	for _, expiryFirst := range []bool{false, true} {
 		t.Run(fmt.Sprint(expiryFirst), func(t *testing.T) {
 			f := newRestoreFixture(t)
@@ -345,6 +349,7 @@ func TestConfirmationAndExpiryHaveOneDurableWinner(t *testing.T) {
 }
 
 func TestDeadWorkerAndRebootCannotConfirm(t *testing.T) {
+	t.Parallel()
 	for _, reboot := range []bool{false, true} {
 		t.Run(fmt.Sprint(reboot), func(t *testing.T) {
 			f := newRestoreFixture(t)
@@ -366,6 +371,7 @@ func TestDeadWorkerAndRebootCannotConfirm(t *testing.T) {
 }
 
 func TestDeadWorkerRestoresFromEveryMutationPhase(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{waitingBeforeChange, preparingRestore, applyingChange, activatingConfig, waitingAfterChange} {
 		t.Run(phase, func(t *testing.T) {
 			f := newRestoreFixture(t)
@@ -395,6 +401,7 @@ func TestDeadWorkerRestoresFromEveryMutationPhase(t *testing.T) {
 }
 
 func TestEarlyRestoreStartWaitsForDeadlineOrAcceptance(t *testing.T) {
+	t.Parallel()
 	for _, accept := range []bool{false, true} {
 		t.Run(fmt.Sprint(accept), func(t *testing.T) {
 			f := newRestoreFixture(t)
@@ -426,6 +433,7 @@ func TestEarlyRestoreStartWaitsForDeadlineOrAcceptance(t *testing.T) {
 }
 
 func TestDuplicateRestoreIsSerializedAndDoesNotRepeatSuccessfulActivation(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	r := f.record(t, waitingAfterChange, protocol.ConnectionSSH)
 	f.stopWorker()
@@ -447,6 +455,7 @@ func TestDuplicateRestoreIsSerializedAndDoesNotRepeatSuccessfulActivation(t *tes
 }
 
 func TestDelayedActivationAfterRestoreClaimDoesNothing(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	r := f.record(t, restorationRequired, protocol.ConnectionSSH)
 	if err := f.server.ActivateChange(context.Background(), r.Outcome.OwedRestoreID); err != nil {
@@ -458,6 +467,7 @@ func TestDelayedActivationAfterRestoreClaimDoesNothing(t *testing.T) {
 }
 
 func TestRestoreFailureKeepsPreviousBytesAndBlocksSameDestination(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	r := f.record(t, waitingAfterChange, protocol.ConnectionSSH)
 	previous := "previous"
@@ -522,6 +532,7 @@ func TestRestoreFailureKeepsPreviousBytesAndBlocksSameDestination(t *testing.T) 
 }
 
 func TestTimerReadinessAndPastDeadlineRefuseArming(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"elapsed", "expired", "enable", "start"} {
 		t.Run(failure, func(t *testing.T) {
 			f := newRestoreFixture(t)
@@ -546,6 +557,7 @@ func TestTimerReadinessAndPastDeadlineRefuseArming(t *testing.T) {
 }
 
 func TestRestoreUnitsRoundDeadlineUpAndKeepBootAndStopRules(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	r := f.record(t, waitingAfterChange, protocol.ConnectionSSH)
 	units, err := f.server.changeUnits(r)
@@ -582,6 +594,7 @@ func TestRestoreUnitsRoundDeadlineUpAndKeepBootAndStopRules(t *testing.T) {
 }
 
 func TestRestoreAcceptsInactiveAndFailedButNeverRunningActivation(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"inactive", "failed", "active", "deactivating"} {
 		t.Run(state, func(t *testing.T) {
 			f := newRestoreFixture(t)
@@ -601,6 +614,7 @@ func TestRestoreAcceptsInactiveAndFailedButNeverRunningActivation(t *testing.T) 
 }
 
 func TestAcceptedChangeSurvivesCleanupFailureAndLateTimer(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	r := f.record(t, waitingAfterChange, protocol.ConnectionSSH)
 	if err := f.server.armRestore(context.Background(), r); err != nil {
@@ -628,6 +642,7 @@ func TestAcceptedChangeSurvivesCleanupFailureAndLateTimer(t *testing.T) {
 }
 
 func TestInterruptedJobAcquiresLaterRestoreOutcomeAndHistoryKeepsIt(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	r := f.record(t, waitingAfterChange, protocol.ConnectionSSH)
 	f.stopWorker()
@@ -667,6 +682,7 @@ func TestInterruptedJobAcquiresLaterRestoreOutcomeAndHistoryKeepsIt(t *testing.T
 }
 
 func TestOwedRestoreRecordRejectsInvalidRecoveryState(t *testing.T) {
+	t.Parallel()
 	for _, edit := range []func(map[string]any){
 		func(m map[string]any) { m["unknown_field"] = true },
 		func(m map[string]any) { m["node_job_id"] = "../../job" },
@@ -700,6 +716,7 @@ func TestOwedRestoreRecordRejectsInvalidRecoveryState(t *testing.T) {
 }
 
 func TestRunnerReplacementRefusesRestoreUnitMarker(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	marker := filepath.Join(f.server.systemdDirectory(), "mmx-owed-restore-0123456789abcdef.service")
 	if err := os.WriteFile(marker, []byte("partial arming"), 0644); err != nil {
@@ -717,6 +734,7 @@ func TestRunnerReplacementRefusesRestoreUnitMarker(t *testing.T) {
 }
 
 func TestProgressWakesWhenOnlyConfirmationRecordChanges(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	r := f.record(t, waitingBeforeChange, protocol.ConnectionSSH, protocol.ConnectionHTTPS)
 	f.server.spacing = time.Millisecond
@@ -746,6 +764,7 @@ func TestProgressWakesWhenOnlyConfirmationRecordChanges(t *testing.T) {
 }
 
 func TestActivationFailureNeverAdvertisesAfterChangeConfirmation(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	r := f.record(t, activatingConfig, protocol.ConnectionSSH)
 	entered, release := make(chan struct{}), make(chan struct{})
@@ -786,6 +805,7 @@ func waitForRestorePhase(t *testing.T, s Server, phase string) owedRestoreRecord
 }
 
 func TestWorkerInstallsOnlyAfterBeforeConfirmationAndLiveTimer(t *testing.T) {
+	t.Parallel()
 	for _, elapsed := range []bool{false, true} {
 		t.Run(fmt.Sprint(elapsed), func(t *testing.T) {
 			f := newRestoreFixture(t)
@@ -847,6 +867,7 @@ func TestWorkerInstallsOnlyAfterBeforeConfirmationAndLiveTimer(t *testing.T) {
 }
 
 func TestRestoreWaitUsesNodeWallClockAndExtendsOnlyBeforeAttempt(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := newRestoreFixture(t)
 		r := f.record(t, waitingAfterChange, protocol.ConnectionSSH)
@@ -890,6 +911,7 @@ func TestRestoreWaitUsesNodeWallClockAndExtendsOnlyBeforeAttempt(t *testing.T) {
 }
 
 func TestNotificationFailureDoesNotPreventRestore(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	r := f.record(t, waitingAfterChange, protocol.ConnectionSSH)
 	f.server.extendRestoreWait = func() error { return fmt.Errorf("notification socket unavailable") }
@@ -916,6 +938,7 @@ func (c *advanceClockAfterSave) Err() error {
 	return c.Context.Err()
 }
 func TestWorkerRefusesArmingAfterItsAllowance(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	previous, proposed := "previous", "proposed"
 	if err := os.WriteFile(f.destination, []byte(previous), 0600); err != nil {
@@ -951,6 +974,7 @@ func TestWorkerRefusesArmingAfterItsAllowance(t *testing.T) {
 // from the phase: a write that names only the phase still reports a required
 // or failed restore.
 func TestRestoreStatusFollowsThePhase(t *testing.T) {
+	t.Parallel()
 	for phase, want := range map[string]string{
 		waitingAfterChange:  "not_started",
 		changeAccepted:      "not_needed",
@@ -975,6 +999,7 @@ func TestRestoreStatusFollowsThePhase(t *testing.T) {
 }
 
 func TestInterruptedRestoreIsReportedFailedWithoutRepeatingIt(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	r := f.record(t, restoringConfig, protocol.ConnectionSSH)
 	r.Outcome.PreviousFileRestored = true
@@ -998,6 +1023,7 @@ func TestInterruptedRestoreIsReportedFailedWithoutRepeatingIt(t *testing.T) {
 }
 
 func TestLiveRestoreIsNotMistakenForInterruptedAttempt(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	r := f.record(t, restoringConfig, protocol.ConnectionSSH)
 	if err := f.server.withOwedRestores(context.Background(), func() error { return f.server.writeOwedRestore(&r) }); err != nil {
@@ -1018,6 +1044,7 @@ func TestLiveRestoreIsNotMistakenForInterruptedAttempt(t *testing.T) {
 }
 
 func TestInspectionFinishesCleanupAfterUnitsAreAlreadyRemoved(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	r := f.record(t, waitingAfterChange, protocol.ConnectionSSH)
 	if a := confirm(t, f.server, r, protocol.ConfirmationAfterChange, protocol.ConnectionSSH); !a.ConfirmationCounted {
@@ -1048,6 +1075,7 @@ func TestInspectionFinishesCleanupAfterUnitsAreAlreadyRemoved(t *testing.T) {
 }
 
 func TestExpiredConfirmationNamesOnlyMissingRequiredConnection(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	r := f.record(t, waitingAfterChange, protocol.ConnectionSSH, protocol.ConnectionHTTPS)
 	if answer := confirm(t, f.server, r, protocol.ConfirmationAfterChange, protocol.ConnectionSSH); !answer.ConfirmationCounted {
@@ -1065,6 +1093,7 @@ func TestExpiredConfirmationNamesOnlyMissingRequiredConnection(t *testing.T) {
 }
 
 func TestRestoredTaskStillFailsAndExplainsPreviousPresenceOrAbsence(t *testing.T) {
+	t.Parallel()
 	for _, existed := range []bool{false, true} {
 		record := owedRestoreRecord{Phase: configRestored, Change: "changed", PreviousFile: &modules.PreviousFileMetadata{Existed: existed}, Outcome: protocol.OwedRestore{DestinationFile: "/etc/example.conf", RestoreStatus: "succeeded", OriginalFailureReason: "reachability confirmation failed"}}
 		result := changeResult(record, protocol.Success("changed"), nil)
@@ -1078,6 +1107,7 @@ func TestRestoredTaskStillFailsAndExplainsPreviousPresenceOrAbsence(t *testing.T
 }
 
 func TestWorkerBoundsWaitWhenRestoreServiceNeverRecordsCompletion(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	f.server.restoreWait = 80 * time.Millisecond
 	previous, proposed := "previous", "proposed"
@@ -1141,6 +1171,7 @@ func TestWorkerBoundsWaitWhenRestoreServiceNeverRecordsCompletion(t *testing.T) 
 }
 
 func TestUnpublishedRestoreDebrisDoesNotBlockOtherDestinations(t *testing.T) {
+	t.Parallel()
 	for _, leftover := range []string{"empty", "temporary record", "previous_file_contents", "restore_execution.lock", "unknown", "temporary directory", "temporary symlink", "public temporary file", "restore service", "restore timer", "activation service", "enabled restore service", "enabled restore timer"} {
 		t.Run(leftover, func(t *testing.T) {
 			f := newRestoreFixture(t)
@@ -1201,6 +1232,7 @@ func TestUnpublishedRestoreDebrisDoesNotBlockOtherDestinations(t *testing.T) {
 }
 
 func TestRestoreActivationRequiresSuccessfulAcceptanceCheck(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	r := f.record(t, waitingAfterChange, protocol.ConnectionSSH)
 	f.stopWorker()
@@ -1223,6 +1255,7 @@ func TestRestoreActivationRequiresSuccessfulAcceptanceCheck(t *testing.T) {
 }
 
 func TestInstallRefusesRestoreUnitBeforeReplacingRunner(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() != 0 {
 		t.Skip("Server.Install requires root; do not bypass its initialization checks")
 	}
@@ -1245,6 +1278,7 @@ func TestInstallRefusesRestoreUnitBeforeReplacingRunner(t *testing.T) {
 }
 
 func TestFailedDurableDecisionDoesNotAcknowledgeOrRunRestore(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("permission fault injection requires a non-root process")
 	}
@@ -1324,6 +1358,7 @@ func TestFailedDurableDecisionDoesNotAcknowledgeOrRunRestore(t *testing.T) {
 }
 
 func TestTaskDeadlineDoesNotConsumeIndependentRestoreAllowance(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	r := f.record(t, restorationRequired, protocol.ConnectionSSH)
 	f.server.restoreWait = time.Second
@@ -1336,6 +1371,7 @@ func TestTaskDeadlineDoesNotConsumeIndependentRestoreAllowance(t *testing.T) {
 }
 
 func TestNetworkFileResultSentencesUseTheRecordedFailureKind(t *testing.T) {
+	t.Parallel()
 	const path = "/etc/systemd/network/20-second.network"
 	for _, test := range []struct {
 		name                        string

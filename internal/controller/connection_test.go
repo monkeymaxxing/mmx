@@ -1283,6 +1283,7 @@ func TestConnectEnrollsKeyOnlyAfterPasswordLogin(t *testing.T) {
 // `ssh -G` prints IdentityFile tokens unexpanded while OpenSSH's passphrase
 // prompt names the expanded path, so a token-named key must still match.
 func TestIdentityTokensMatchOpenSSHPassphrasePrompt(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("ssh"); err != nil {
 		t.Skip("needs the OpenSSH client")
 	}
@@ -1309,6 +1310,7 @@ func TestIdentityTokensMatchOpenSSHPassphrasePrompt(t *testing.T) {
 // A runner file is read and hashed once per process: later nodes share the
 // first read even if the file changes, so one command uses one runner build.
 func TestRunnerArtifactIsReadOncePerProcess(t *testing.T) {
+	t.Parallel()
 	c := Controller{State: t.TempDir()}
 	path := filepath.Join(t.TempDir(), "mmx-runner-linux-amd64")
 	if err := os.WriteFile(path, []byte("first build"), 0700); err != nil {
@@ -1381,6 +1383,7 @@ func agentSocket(t *testing.T) (*countingAgent, string) {
 
 // Nodes that connect at once share one key load, so the agent is asked once.
 func TestAdministratorKeysLoadOncePerProcess(t *testing.T) {
+	t.Parallel()
 	ring, socket := agentSocket(t)
 	dir := t.TempDir()
 	credentials := &access.Credentials{}
@@ -1548,6 +1551,7 @@ esac
 // mmx-runner HTTPS service, ufw without a rule for the port, or neither. Its
 // advice names the host and port and the likely causes without choosing one.
 func TestHTTPSFallbackReasonSaysWhatTheNodeFound(t *testing.T) {
+	t.Parallel()
 	address, timedOut := "https://10.20.0.2:7443", &url.Error{Op: "Get", URL: "https://10.20.0.2:7443/v1/info", Err: &net.OpError{Op: "dial", Net: "tcp", Err: os.ErrDeadlineExceeded}}
 	failed := "MMX could not connect to https://10.20.0.2:7443 (connection timed out)"
 	advice := "To use HTTPS, check that the controller machine can reach 10.20.0.2 on TCP port 7443: the network between them may be down, or a firewall may block the port. To make SSH the stated choice instead, set connection: ssh_only on the node in the inventory, or pass --connection ssh_only when this controller machine cannot reach the node's HTTPS address."
@@ -1588,6 +1592,7 @@ func TestHTTPSFallbackReasonSaysWhatTheNodeFound(t *testing.T) {
 // The HTTPS failure names the address MMX tried and, for a connection that
 // never opened, the reason in plain words rather than Go's error text.
 func TestHTTPSFailureSaysWhatMMXSaw(t *testing.T) {
+	t.Parallel()
 	address := "https://10.20.0.2:7443"
 	request := func(err error) error { return &url.Error{Op: "Get", URL: address + "/v1/info", Err: err} }
 	for _, tc := range []struct {

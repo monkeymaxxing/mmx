@@ -17,6 +17,7 @@ import (
 // exactly the limit reaches the node and fails only as JSON; one byte more is
 // refused as too large.
 func TestEveryNodeRequestReadsTheSameLimitOverHTTPS(t *testing.T) {
+	t.Parallel()
 	body := bytes.Repeat([]byte(" "), protocol.RequestLimit+1)
 	server := &Server{Node: node.Server{Root: t.TempDir()}}
 	for _, name := range node.RequestNames() {

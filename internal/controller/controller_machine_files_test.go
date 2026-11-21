@@ -50,6 +50,7 @@ func read(t *testing.T, path string) (string, os.FileMode) {
 func files(r *Run) []ControllerMachineFile { return r.Selections["collect"].ControllerMachineFiles }
 
 func TestSaveOnControllerMachineWritesOutputsAndATemplate(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	c, r := saveFixture(t, root, perNode, summary)
 	runLocally(&c, map[string]int{}, nil)
@@ -81,6 +82,7 @@ func TestSaveOnControllerMachineWritesOutputsAndATemplate(t *testing.T) {
 }
 
 func TestSaveOnControllerMachineDryrunWritesNothing(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "server_details"), 0755); err != nil {
 		t.Fatal(err)
@@ -148,6 +150,7 @@ func TestSaveOnControllerMachineKeepsSecretsOutOfHistory(t *testing.T) {
 // first, the template that needs every node, and a file that could not be
 // written. Files the run already wrote are kept.
 func TestResumeWritesTheControllerMachineFilesStillMissing(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	c, r := saveFixture(t, root, perNode, summary)
 	attempts := map[string]int{}
@@ -191,6 +194,7 @@ func TestResumeWritesTheControllerMachineFilesStillMissing(t *testing.T) {
 // A file that cannot be written fails the run; once the cause is fixed,
 // mmx resume writes it without running any node job again.
 func TestResumeWritesAControllerMachineFileThatFailed(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "server_details"), []byte("a file in the way"), 0644); err != nil {
 		t.Fatal(err)
@@ -223,6 +227,7 @@ func TestResumeWritesAControllerMachineFileThatFailed(t *testing.T) {
 // A relative path that a reference makes leave the project is refused when it
 // resolves.
 func TestSaveOnControllerMachineRefusesAPathLeavingTheProject(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	c, r := saveFixture(t, root, config.SaveOnControllerMachine{Output: "report", Path: "{{ .vars.site }}/../../{{ .node.name }}", PermissionsMode: "0644"})
 	runLocally(&c, map[string]int{}, nil)
@@ -236,6 +241,7 @@ func TestSaveOnControllerMachineRefusesAPathLeavingTheProject(t *testing.T) {
 // node cannot steer the controller machine's write to another directory,
 // such as the project's playbooks, or to an absolute path.
 func TestSaveOnControllerMachineRefusesANodeValueThatLeavesItsFileName(t *testing.T) {
+	t.Parallel()
 	name := "{{ .outputs.collect[.node.name].name }}"
 	for _, tc := range []struct{ name, path, refused string }{
 		{"../playbooks/deploy", "hosts/" + name + ".yml", `.outputs.collect[.node.name].name is "../playbooks/deploy"`},
@@ -284,6 +290,7 @@ func TestSaveOnControllerMachineRefusesANodeValueThatLeavesItsFileName(t *testin
 // directories in a path; an item that may come from a node fills one file
 // name only.
 func TestSaveOnControllerMachineTrustsOnlyLoopItemsFromTheProject(t *testing.T) {
+	t.Parallel()
 	for _, fromProject := range []bool{true, false} {
 		root := t.TempDir()
 		entry := config.SaveOnControllerMachine{Output: "report", Path: "{{ .site }}/{{ .node.name }}.txt", PermissionsMode: "0644", ProjectRoot: root}
@@ -305,6 +312,7 @@ func TestSaveOnControllerMachineTrustsOnlyLoopItemsFromTheProject(t *testing.T) 
 // A fleet stage that --only-fleet-stages leaves out runs nowhere, so it saves
 // no file on the controller machine; a kept one saves its files.
 func TestOnlyFleetStagesSavesOnlyTheKeptFleetStagesFiles(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	stage := func(id string) config.FleetStage {
 		return config.FleetStage{ID: id, Nodes: "a", Outputs: map[string]any{"report": "report of " + id},
@@ -333,6 +341,7 @@ func TestOnlyFleetStagesSavesOnlyTheKeptFleetStagesFiles(t *testing.T) {
 // A path that a secret value reaches only when it renders is refused there,
 // naming the entry; neither the path nor the value reaches saved history.
 func TestSaveOnControllerMachineRefusesASecretInAPath(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	c, r := fleet(t, config.FleetStage{ID: "collect", Nodes: "a",
 		NodeTasks: []config.Task{{ID: "token", Module: "shell", ModuleInputs: &modules.Shell{Script: "echo cGF0aC1zZWNyZXQtc2VudGluZWw= | base64 -d", OutputIsSecret: true, ChangedWhen: false}}},
@@ -355,6 +364,7 @@ func TestSaveOnControllerMachineRefusesASecretInAPath(t *testing.T) {
 // Inside a loop, a file that could not be written leaves its iteration
 // unfinished, so mmx resume writes it and the run succeeds.
 func TestResumeWritesAControllerMachineFileThatFailedInALoopIteration(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "updated/a.txt"), 0755); err != nil {
 		t.Fatal(err)
@@ -386,6 +396,7 @@ func TestResumeWritesAControllerMachineFileThatFailedInALoopIteration(t *testing
 }
 
 func TestControllerSecretFileReadPermissions(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		mode            string
 		group, everyone bool

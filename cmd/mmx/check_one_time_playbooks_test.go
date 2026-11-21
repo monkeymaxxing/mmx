@@ -255,6 +255,7 @@ func TestCheckOneTimePlaybooksExitCodes(t *testing.T) {
 // A node's state comes from all of its node jobs of the dryrun, and a not
 // known node's reason carries the cause that the dryrun recorded.
 func TestANodesStateComesFromAllOfItsNodeJobs(t *testing.T) {
+	t.Parallel()
 	unchanged := protocol.Result{Task: "remove_file", Status: "succeeded", Change: "unchanged"}
 	proposed := protocol.Result{Task: "remove_directory", Status: "succeeded", Change: "would_change"}
 	// A shell task without a guard, a dryrun command, or a marker file.
@@ -371,6 +372,7 @@ func TestANodesStateComesFromAllOfItsNodeJobs(t *testing.T) {
 // not select, and of a loop iteration that started no node job, are in none
 // of the three lists.
 func TestAPlaybookWhoseDryrunDidNotInspectEveryNodeCountsAsNotKnown(t *testing.T) {
+	t.Parallel()
 	done := controller.Entry{FleetStage: "first", Node: "app01", Transport: "https", Response: nothingToChange.Response}
 	// A node job that failed after one of its node tasks proposed a change:
 	// its node still needs the playbook.

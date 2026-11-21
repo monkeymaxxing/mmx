@@ -8,6 +8,7 @@ import (
 )
 
 func TestFactComparisonUsesSameNodeAndPreviousAttemptInTimeOrder(t *testing.T) {
+	t.Parallel()
 	snapshot := func(second int, boot string) protocol.Response {
 		return protocol.Response{Facts: &facts.Snapshot{CollectedAt: time.Unix(int64(second), 0), Values: map[string]any{"boot_id": boot}}}
 	}
@@ -32,6 +33,7 @@ func TestFactComparisonUsesSameNodeAndPreviousAttemptInTimeOrder(t *testing.T) {
 }
 
 func TestFactComparisonSurvivesFilteringOtherFleetStages(t *testing.T) {
+	t.Parallel()
 	snapshot := func(second int, cpu, ram int) protocol.Response {
 		return protocol.Response{Facts: &facts.Snapshot{CollectedAt: time.Unix(int64(second), 0), Values: map[string]any{"cpu": cpu, "memory": ram}}}
 	}
@@ -48,6 +50,7 @@ func TestFactComparisonSurvivesFilteringOtherFleetStages(t *testing.T) {
 }
 
 func TestUnchangedFactComparisonSurvivesFiltering(t *testing.T) {
+	t.Parallel()
 	response := func(second int, boot string) protocol.Response {
 		return protocol.Response{Facts: &facts.Snapshot{CollectedAt: time.Unix(int64(second), 0), Values: map[string]any{"boot_id": boot}}}
 	}

@@ -19,6 +19,7 @@ import (
 // lacks. A file that the job does not name, such as one from the project, is
 // not kept, nor is a name that is no SHA-256.
 func TestNodeKeepsFilesForLaterJobs(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 8, 12, 0, 0, 0, time.UTC)
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir(), now: func() time.Time { return now }}
 	first, second := strings.Repeat("a", 64), strings.Repeat("b", 64)
@@ -103,6 +104,7 @@ func TestNodeKeepsFilesForLaterJobs(t *testing.T) {
 
 // The request answers with the files to send and refuses an admitted job.
 func TestKeptFilesRequest(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() != 0 {
 		t.Skip("native Linux root test")
 	}

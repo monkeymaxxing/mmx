@@ -275,6 +275,7 @@ func TestSavedSelectionAcrossPlaybooksInventoriesAndDryruns(t *testing.T) {
 // mmx started through the symlink still finds the official extra modules
 // beside the program itself, not beside the symlink.
 func TestSymlinkedMMXFindsTheOfficialExtraModulesBesideItself(t *testing.T) {
+	t.Parallel()
 	program, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

@@ -13,6 +13,7 @@ import (
 // The node answers a facts request over HTTPS with the facts a node job
 // would measure, so the controller process can check a fleet stage's when.
 func TestHTTPSAnswersAFactsRequest(t *testing.T) {
+	t.Parallel()
 	identity, err := LoadIdentity(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

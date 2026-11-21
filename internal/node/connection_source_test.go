@@ -69,6 +69,7 @@ func TestWorkerUsesAdmittedConnectionAndMissingConnectionStaysUnknown(t *testing
 }
 
 func TestRepeatedSubmissionKeepsFirstObservedConnection(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() != 0 {
 		t.Skip("node admission requires root; exercised by native Linux code tests")
 	}

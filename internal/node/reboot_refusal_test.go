@@ -12,6 +12,7 @@ import (
 // refusal for the machine that runs the controller process, with nothing for
 // another machine, and with an error when it cannot tell.
 func TestRebootRefusalAnswersForThisNode(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir(), machine: engine.NodeMachine{
 		BootID:        func() (string, error) { return "boot-1", nil },
 		MachineIDHash: func() (string, error) { return "hash-1", nil },

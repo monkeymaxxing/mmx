@@ -26,6 +26,7 @@ func (r unreadableBody) Read([]byte) (int, error) {
 }
 func (r unreadableBody) Close() error { return nil }
 func TestUploadRequiresAuthenticatedConnectionBeforeBody(t *testing.T) {
+	t.Parallel()
 	ref := assets.Ref{SHA256: strings.Repeat("a", 64), Size: 64 * 1024 * 1024}
 	s := &Server{Info: Info{TLSPin: "pin"}, Authorize: func(context.Context, string, ssh.PublicKey, string, string) error { return nil }}
 	r := httptest.NewRequestWithContext(s.ConnContext(context.Background(), nil), "PUT", assetPath(strings.Repeat("b", 64), ref), unreadableBody{t})
@@ -36,6 +37,7 @@ func TestUploadRequiresAuthenticatedConnectionBeforeBody(t *testing.T) {
 	}
 }
 func TestProgressingUploadOutlivesControlRequestDeadline(t *testing.T) {
+	t.Parallel()
 	// Keep this above the ordinary 30-second request deadline. No VM or root is
 	// required to exercise the actual client streaming and timeout behavior.
 	if testing.Short() {
@@ -95,6 +97,7 @@ func (r *slowSource) Read(p []byte) (int, error) {
 }
 
 func TestAuthenticatedUploadVerifiesAndRejectsCorruption(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() != 0 {
 		t.Skip("native Linux root test")
 	}

@@ -17,6 +17,7 @@ import (
 )
 
 func TestMembershipRestoreWithoutFileUsesConfirmationsTimerAndCleanup(t *testing.T) {
+	t.Parallel()
 	for _, outcome := range []string{"accepted", "expired", "arming failed"} {
 		t.Run(outcome, func(t *testing.T) {
 			f := newRestoreFixture(t)
@@ -95,6 +96,7 @@ func TestMembershipRestoreWithoutFileUsesConfirmationsTimerAndCleanup(t *testing
 	}
 }
 func TestMembershipRestoreFailureStaysOwedAndAdministratorCanRepair(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	record := f.record(t, waitingAfterChange, protocol.ConnectionSSH)
 	record.Outcome.ModuleName = "firewalld_zone_membership"
@@ -129,6 +131,7 @@ func TestMembershipRestoreFailureStaysOwedAndAdministratorCanRepair(t *testing.T
 }
 
 func TestMembershipRestoreOnNewBootBeforeDeadline(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	record := f.record(t, waitingAfterChange, protocol.ConnectionSSH)
 	record.Outcome.ModuleName = "firewalld_zone_membership"
@@ -265,6 +268,7 @@ func TestMembershipProductionAdapterFailureAndBootRecovery(t *testing.T) {
 }
 
 func TestModuleDataRestoreUsesRecordedDescriptions(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	record := f.record(t, waitingAfterChange, protocol.ConnectionSSH)
 	record.Outcome.ModuleName = "example_configuration"
@@ -312,6 +316,7 @@ func TestModuleDataRestoreUsesRecordedDescriptions(t *testing.T) {
 }
 
 func TestModuleDataRestoreRejectsMissingDescriptionsAndUnsafeOrdering(t *testing.T) {
+	t.Parallel()
 	f := newRestoreFixture(t)
 	record := f.record(t, waitingAfterChange, protocol.ConnectionSSH)
 	record.Outcome.DestinationFile = ""

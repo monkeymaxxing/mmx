@@ -50,6 +50,7 @@ func exists(path string) bool { _, err := os.Stat(path); return err == nil }
 // its outcome; reading it does not extend that. Running work and the job being
 // answered stay.
 func TestNodeRetentionExpiresFinishedJobsByAge(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir(), now: func() time.Time { return now }}
 	succeeded := historyJob(t, s, 1, "succeeded")
@@ -86,6 +87,7 @@ func TestNodeRetentionExpiresFinishedJobsByAge(t *testing.T) {
 }
 
 func TestHousekeepingFollowsTheActiveJobNotExecutionLock(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir(), now: func() time.Time { return now }}
 	r := historyJob(t, s, 1, "succeeded")
@@ -118,6 +120,7 @@ func TestHousekeepingFollowsTheActiveJobNotExecutionLock(t *testing.T) {
 }
 
 func TestStopBeforeAdmissionExpiresAfterRetention(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir()}
 	old := time.Now().Add(-nodeRetention - time.Hour)
 	stopOnly := func(n int) string {
@@ -165,6 +168,7 @@ func TestStopBeforeAdmissionExpiresAfterRetention(t *testing.T) {
 }
 
 func TestExpiryDefersForUploadsAndRetriesFailedDeletion(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir(), now: func() time.Time { return now }}
 	r := historyJob(t, s, 1, "succeeded")
@@ -232,6 +236,7 @@ func TestExpiryDefersForUploadsAndRetriesFailedDeletion(t *testing.T) {
 // hidden in one file of the node job, in its private runtime storage, which
 // only root can read.
 func TestHiddenDetailsOfFailedNodeTasksStayInPrivateStorage(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() != 0 {
 		t.Skip("private storage requires root; exercised by the native Linux suite")
 	}
@@ -257,6 +262,7 @@ func TestHiddenDetailsOfFailedNodeTasksStayInPrivateStorage(t *testing.T) {
 }
 
 func TestTerminalRecordExcludesVolatileSecretExports(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() != 0 {
 		t.Skip("private storage requires root; exercised by the native Linux suite")
 	}

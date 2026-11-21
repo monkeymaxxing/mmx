@@ -16,6 +16,7 @@ import (
 )
 
 func TestAuthorizedKeysKeepRestrictions(t *testing.T) {
+	t.Parallel()
 	key := testSigner(t).PublicKey()
 	text := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
 	for _, tt := range []struct {
@@ -48,6 +49,7 @@ func TestAuthorizedKeysKeepRestrictions(t *testing.T) {
 // A key whose authorized_keys line has a forced command is refused, and the
 // refusal names the option so the reader knows to look at that line.
 func TestRefusedKeyNamesTheOptionsOfItsAuthorizedKeysLine(t *testing.T) {
+	t.Parallel()
 	key := testSigner(t).PublicKey()
 	text := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
 	allowed, refused, err := keyAllowed([]byte(`no-pty,command="/usr/bin/true",from="192.0.2.0/24" `+text+"\n"), key, "127.0.0.1")
@@ -65,6 +67,7 @@ func TestRefusedKeyNamesTheOptionsOfItsAuthorizedKeysLine(t *testing.T) {
 }
 
 func TestAccountExpiryAndRestrictedShell(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(20000*86400, 0)
 	for _, tt := range []struct {
 		shadow string
@@ -86,6 +89,7 @@ func TestAccountExpiryAndRestrictedShell(t *testing.T) {
 }
 
 func TestOnlyUnrestrictedSudoIsAdministrator(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		entry string
 		allow bool
@@ -149,6 +153,7 @@ authenticationmethods any
 `
 
 func TestSSHListsApplyEveryEntry(t *testing.T) {
+	t.Parallel()
 	settings := parseSSHD(sshdLists)
 	if err := sshdPolicy(settings, "carol", false); err != nil {
 		t.Fatal(err)
@@ -202,6 +207,7 @@ func TestSSHListsApplyEveryEntry(t *testing.T) {
 
 // The installed sshd reports list options one entry per line.
 func TestSSHDReportsEveryListEntry(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("ssh-keygen"); err != nil {
 		t.Skip("ssh-keygen unavailable", err)
 	}
@@ -233,6 +239,7 @@ func TestSSHDReportsEveryListEntry(t *testing.T) {
 }
 
 func TestSSHPatternsDoNotInterpretShellCharacterClasses(t *testing.T) {
+	t.Parallel()
 	if !matches("deploy*", "deploy-web") || !matches("web?", "web1") || matches("web[12]", "web1") {
 		t.Fatal("incorrect SSH wildcard matching")
 	}
@@ -241,6 +248,7 @@ func TestSSHPatternsDoNotInterpretShellCharacterClasses(t *testing.T) {
 // With no allow lists, a user or group matched only by an earlier deny line is
 // still denied: sshd reads every line, so HTTPS must too.
 func TestEarlierDenyEntriesDenyWithoutAllowLists(t *testing.T) {
+	t.Parallel()
 	settings := parseSSHD("denyusers alice\ndenyusers bob\ndenygroups blocked\ndenygroups other\n")
 	for _, tt := range []struct {
 		name   string
@@ -262,6 +270,7 @@ func TestEarlierDenyEntriesDenyWithoutAllowLists(t *testing.T) {
 // A refused SSH authorization path says what is unsafe, why, and what to run,
 // and names the file or the directory that is the problem.
 func TestUnsafeAuthorizationPathSaysWhatIsUnsafeAndTheFix(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	file := filepath.Join(dir, "authorized_keys")
 	if err := os.WriteFile(file, nil, 0600); err != nil {
@@ -302,6 +311,7 @@ func TestUnsafeAuthorizationPathSaysWhatIsUnsafeAndTheFix(t *testing.T) {
 // Before the key is proved, a refusal is one that the client must not read:
 // an unknown account, or a key the account does not list.
 func TestRefusalsBeforeTheKeyIsProvedAreMarked(t *testing.T) {
+	t.Parallel()
 	key := testSigner(t).PublicKey()
 	var before *refusedBeforeKeyProof
 	if err := (Authorizer{}).Authorize(context.Background(), "no_such_mmx_account", key, "127.0.0.1", "127.0.0.1"); !errors.As(err, &before) {
@@ -349,6 +359,7 @@ func TestRefusalsBeforeTheKeyIsProvedAreMarked(t *testing.T) {
 // password is locked, so the node HTTPS API does too. With UsePAM yes, sshd
 // leaves the account check to PAM, which accepts a key for a locked password.
 func TestLockedPasswordFollowsUsePAM(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		shadow, usePAM string
 		locked         bool

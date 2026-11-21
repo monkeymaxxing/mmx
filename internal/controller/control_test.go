@@ -24,6 +24,7 @@ import (
 )
 
 func TestStopPreventsAdmissionAndRetryKeepsCompletedFleetStages(t *testing.T) {
+	t.Parallel()
 	for _, interrupt := range []bool{false, true} {
 		c, r := fleet(t, config.FleetStage{ID: "setup", Nodes: "all", MaxNodesAtOnce: "1"}, config.FleetStage{ID: "later", Nodes: "all", MaxNodesAtOnce: "1"})
 		ctx, cancel := context.WithCancel(context.Background())
@@ -73,6 +74,7 @@ func TestStopPreventsAdmissionAndRetryKeepsCompletedFleetStages(t *testing.T) {
 // Nodes a stop keeps from starting are saved as stopped and never attempted:
 // not started, rather than failed or blocked by a prerequisite.
 func TestStopRecordsUnadmittedNodesAsNotStarted(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "setup", Nodes: "all", MaxNodesAtOnce: "1"})
 	c.executeNode = func(_ context.Context, _ *Run, _ config.FleetStage, en Entry, _ bool, _ func(Entry) error) (Entry, error) {
 		en.NodeJobAttempt, en.JobID = 1, "x"
@@ -97,6 +99,7 @@ func TestStopRecordsUnadmittedNodesAsNotStarted(t *testing.T) {
 // A stop that arrives while the last node finishes its last task leaves no
 // unfinished work: the run succeeded and there is nothing to resume.
 func TestStopAfterAllWorkCompletedIsNotAStoppedRun(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "setup", Nodes: "a"})
 	c.executeNode = func(_ context.Context, _ *Run, _ config.FleetStage, en Entry, _ bool, _ func(Entry) error) (Entry, error) {
 		en.NodeJobAttempt++
@@ -113,6 +116,7 @@ func TestStopAfterAllWorkCompletedIsNotAStoppedRun(t *testing.T) {
 }
 
 func TestStatusDoesNotAdvanceWorkOrWriteWhileControllerOwnsRun(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "setup", Nodes: "all"})
 	lock, err := c.lockRun(r.ID)
 	if err != nil || lock == nil {
@@ -157,6 +161,7 @@ func TestStatusDoesNotAdvanceWorkOrWriteWhileControllerOwnsRun(t *testing.T) {
 }
 
 func TestPartialProgressReachesObserverBeforeCompletion(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "setup", Nodes: "a"})
 	seen := make(chan struct{})
 	c.Progress = func(r *Run) {
@@ -184,6 +189,7 @@ func TestPartialProgressReachesObserverBeforeCompletion(t *testing.T) {
 }
 
 func TestMergeProgressAppendsNewerResults(t *testing.T) {
+	t.Parallel()
 	facts := &facts.Snapshot{Values: map[string]any{"boot_id": "b"}}
 	held := protocol.Response{ID: "job", Status: "running", Facts: facts, Results: []protocol.Result{{Task: "one"}}}
 	merged, err := mergeProgress(held, protocol.Response{ID: "job", Status: "running", CurrentTask: "three", ResultsAfter: 1, Results: []protocol.Result{{Task: "two"}}})
@@ -236,6 +242,7 @@ func progressNode(t *testing.T, answer func(protocol.ProgressRequest, *http.Requ
 // Each progress request says what the entry holds, and newer results from the
 // node are merged into it.
 func TestWaitEntryAsksForProgressPastHeldResults(t *testing.T) {
+	t.Parallel()
 	result := func(task string) protocol.Result {
 		return protocol.Result{Task: task, Status: "succeeded", Change: "unchanged"}
 	}
@@ -265,6 +272,7 @@ func TestWaitEntryAsksForProgressPastHeldResults(t *testing.T) {
 // A stop interrupts a waiting progress request, so the node hears the stop
 // without waiting for the job to change.
 func TestStopInterruptsWaitingProgress(t *testing.T) {
+	t.Parallel()
 	started := make(chan struct{})
 	var stops *atomic.Int32
 	conn, _, stopCount := progressNode(t, func(_ protocol.ProgressRequest, r *http.Request) protocol.Response {

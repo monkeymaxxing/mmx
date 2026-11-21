@@ -27,6 +27,7 @@ func (*connectionSourceProbe) Run(_ context.Context, task modules.NodeTask) prot
 }
 
 func TestHTTPSStartedJobCarriesRemoteSourceToModule(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() != 0 {
 		t.Skip("node admission and worker require root; exercised by native Linux code tests")
 	}
@@ -86,6 +87,7 @@ func TestHTTPSStartedJobCarriesRemoteSourceToModule(t *testing.T) {
 }
 
 func TestHTTPSSubmissionRejectsControllerClaimedSource(t *testing.T) {
+	t.Parallel()
 	request := httptest.NewRequest("POST", "/v1/submit", strings.NewReader(`{"controller_connection":{"connection_kind":"ssh","source_address":"192.0.2.99","node_local_address":"10.20.0.2"}}`))
 	request = request.WithContext(context.WithValue(request.Context(), sessionKey{}, &session{authorized: true}))
 	response := httptest.NewRecorder()

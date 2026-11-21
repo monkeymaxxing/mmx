@@ -23,6 +23,7 @@ import (
 )
 
 func TestStatusDoesNotFinalizeARequestDuringAdmission(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir()}
 	id := strings.Repeat("a", 64)
 	dir := s.jobDir(id)
@@ -123,6 +124,7 @@ const journalFacts = `{"facts":{"collected_at":"2026-09-25T12:00:00Z","values":{
 
 // A live read or a crash can leave a torn final line; it is dropped.
 func TestStatusFoldsTheLiveJournalAndStopAcknowledgment(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir()}
 	id := strings.Repeat("b", 64)
 	for _, torn := range []string{"", `{"result":{"task":"configure/`, "{not json}\n"} {
@@ -144,6 +146,7 @@ func TestStatusFoldsTheLiveJournalAndStopAcknowledgment(t *testing.T) {
 }
 
 func TestStatusReadsAJobWithoutJournalAsRunning(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir()}
 	id := strings.Repeat("d", 64)
 	jobWithWorker(t, s, id, true, "")
@@ -159,6 +162,7 @@ func TestStatusReadsAJobWithoutJournalAsRunning(t *testing.T) {
 // Crash damage inside the journal ends the partial record; it must not block
 // status from answering or an interrupted job from being finalized.
 func TestStatusStopsAtADamagedJournalLine(t *testing.T) {
+	t.Parallel()
 	for _, running := range []bool{true, false} {
 		s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir()}
 		id := strings.Repeat("e", 64)
@@ -171,6 +175,7 @@ func TestStatusStopsAtADamagedJournalLine(t *testing.T) {
 }
 
 func TestInterruptedWorkerKeepsJournalResults(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir()}
 	id := strings.Repeat("f", 64)
 	jobWithWorker(t, s, id, false, journalFacts+
@@ -189,6 +194,7 @@ func TestInterruptedWorkerKeepsJournalResults(t *testing.T) {
 // Each report appends only the newly retained result, so a task's write does
 // not grow with the results already retained.
 func TestJournalAppendsOnlyNewResults(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir()}
 	id := strings.Repeat("a", 64)
 	if err := os.MkdirAll(s.jobDir(id), 0700); err != nil {
@@ -237,6 +243,7 @@ func TestJournalAppendsOnlyNewResults(t *testing.T) {
 
 // Every caller waits for the node locks; only an actually active job is busy.
 func TestNodeLocksWaitAndOnlyAnActiveJobIsBusy(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() != 0 {
 		t.Skip("native Linux root test")
 	}
@@ -333,6 +340,7 @@ func TestNodeLocksWaitAndOnlyAnActiveJobIsBusy(t *testing.T) {
 }
 
 func TestStatusAcknowledgesStopBeforeAdmission(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir()}
 	id := strings.Repeat("c", 64)
 	if err := os.MkdirAll(s.jobDir(id), 0700); err != nil {
@@ -378,6 +386,7 @@ func TestStartedWorkerHoldsItsJobLockUntilItExits(t *testing.T) {
 // A worker keeps its job's lock out of task processes: a daemon a task leaves
 // running must not make the job look alive after the worker exits.
 func TestTaskProcessesDoNotHoldTheJobLock(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() != 0 {
 		t.Skip("native Linux root test")
 	}
@@ -426,6 +435,7 @@ const runningJournal = journalFacts +
 // has passed, and a running answer carries only the results the controller
 // does not hold.
 func TestProgressSpacesNewerRunningResults(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir(), progressWait: 5 * time.Second}
 	id := strings.Repeat("a", 64)
 	jobWithWorker(t, s, id, true, runningJournal+`{"result":{"task":"configure/two","status":"succeeded","change":"unchanged"}}`+"\n")
@@ -443,6 +453,7 @@ func TestProgressSpacesNewerRunningResults(t *testing.T) {
 // A job that finishes while a moved answer waits for its spacing answers as
 // soon as its result is written.
 func TestProgressAnswersAFinishingJobAtOnce(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir(), progressWait: 30 * time.Second, spacing: 5 * time.Second}
 		id := strings.Repeat("d", 64)
@@ -482,6 +493,7 @@ func TestProgressAnswersAFinishingJobAtOnce(t *testing.T) {
 // With nothing new, progress waits without a lock until the journal changes,
 // then answers; with no change at all it answers when its wait ends.
 func TestProgressWaitsForTheNextChange(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir(), progressWait: 30 * time.Second}
 		id := strings.Repeat("b", 64)
@@ -533,6 +545,7 @@ func TestProgressWaitsForTheNextChange(t *testing.T) {
 
 // A job that is no longer running answers in full at once.
 func TestProgressOfAFinishedJobIsComplete(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir(), progressWait: 5 * time.Second}
 	id := strings.Repeat("c", 64)
 	jobWithWorker(t, s, id, false, runningJournal)
@@ -610,6 +623,7 @@ func TestRebootingJobSucceedsOnANewBoot(t *testing.T) {
 // A rebooting job's worker keeps execution.lock until its reboot request
 // returns, so the node stays busy while that worker lives, and no longer.
 func TestRebootingJobKeepsTheNodeBusyWhileItsWorkerLives(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir(), machine: engine.NodeMachine{BootID: func() (string, error) { return "boot-1", nil }}}
 	id := strings.Repeat("d", 64)
 	jobWithWorker(t, s, id, false, "")
@@ -637,6 +651,7 @@ func TestRebootingJobKeepsTheNodeBusyWhileItsWorkerLives(t *testing.T) {
 // connected controller hears of the reboot; without one it reboots after
 // announceWait.
 func TestRebootWaitsUntilItIsAnnounced(t *testing.T) {
+	t.Parallel()
 	for _, announced := range []bool{true, false} {
 		t.Run(fmt.Sprint(announced), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -688,6 +703,7 @@ func TestRebootWaitsUntilItIsAnnounced(t *testing.T) {
 // A worker that ended before reading its private input leaves it behind;
 // ending the job through status removes it with the job's execution assets.
 func TestInterruptedJobReleasesPrivateInputAndAssets(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir()}
 	id := strings.Repeat("c", 64)
 	jobWithWorker(t, s, id, false, journalFacts)
@@ -708,6 +724,7 @@ func TestInterruptedJobReleasesPrivateInputAndAssets(t *testing.T) {
 // before its first node task, naming the file and its text; a dryrun inspects
 // as usual and fails as the run would. Removing the file lets the next job run.
 func TestDoNotManageRefusesJobsThatCouldChangeTheNode(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir(), doNotManage: filepath.Join(dir, "do_not_manage")}
 	managed := filepath.Join(dir, "managed")
@@ -800,6 +817,7 @@ func TestDoNotManageRefusesJobsThatCouldChangeTheNode(t *testing.T) {
 }
 
 func TestBusyMessageNamesWhoStartedTheNodeJob(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir()}
 	id := fmt.Sprintf("%064x", 7)
 	if err := os.MkdirAll(s.jobDir(id), 0700); err != nil {

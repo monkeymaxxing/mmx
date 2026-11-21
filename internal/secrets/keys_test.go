@@ -52,6 +52,7 @@ func withValueOf(t *testing.T, text, keyPath, value string) ([]byte, error) {
 }
 
 func TestANewKeyIsANewLastLineAndNothingElseChanges(t *testing.T) {
+	t.Parallel()
 	const value = "Zx9generatedValue"
 	for name, tc := range map[string]struct{ text, want string }{
 		"comments, order, and a nested value stay": {
@@ -75,6 +76,7 @@ func TestANewKeyIsANewLastLineAndNothingElseChanges(t *testing.T) {
 // line quoted with YAML's escapes, several lines as a literal block, as a
 // person writes a certificate in the editor.
 func TestAValueReadsBackAsTheSameText(t *testing.T) {
+	t.Parallel()
 	for value, line := range map[string]string{
 		"0123456789":                  `pin: "0123456789"` + "\n", // digits alone stay text
 		`quote " and \ backslash`:     `pin: "quote \" and \\ backslash"` + "\n",
@@ -104,6 +106,7 @@ func TestAValueReadsBackAsTheSameText(t *testing.T) {
 // and the comments at column 1 below it stay; a comment on the key's own
 // line belongs to the value it replaces.
 func TestAReplacedValueKeepsItsPlaceAndNothingElseChanges(t *testing.T) {
+	t.Parallel()
 	const vault = "# Shop secrets\nzeta: sentinel-one # rotated in spring\n\n# The database\nalpha:\n  user: app\n  password: sentinel-two\n\n# The certificate\ncertificate: |\n  sentinel line one\n  sentinel line two\n# Nothing below\n"
 	for name, tc := range map[string]struct{ key, value, want string }{
 		"the first key": {"zeta", "Zx9new",
@@ -127,6 +130,7 @@ func TestAReplacedValueKeepsItsPlaceAndNothingElseChanges(t *testing.T) {
 }
 
 func TestAChangedTextThatIsNotAListOfKeysIsRefusedWithoutAValueInTheMessage(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct{ text, key, want string }{
 		"a new key, keys written inside braces":         {"{database_password: sentinel-value}\n", "new_key", `cannot append secret key new_key: the vault does not end with separate "key: value" lines`},
 		"a new key, a document end marker":              {"database_password: sentinel-value\n...\n", "new_key", "cannot append secret key new_key"},
@@ -148,6 +152,7 @@ func TestAChangedTextThatIsNotAListOfKeysIsRefusedWithoutAValueInTheMessage(t *t
 }
 
 func TestKeyNames(t *testing.T) {
+	t.Parallel()
 	for _, key := range []string{"database_password", "_private", "api-token-2", "Token"} {
 		if err := CheckKey(key); err != nil {
 			t.Fatal(key, err)
@@ -161,6 +166,7 @@ func TestKeyNames(t *testing.T) {
 }
 
 func TestRandomValueIsLettersAndDigitsEachAsLikelyAsAnother(t *testing.T) {
+	t.Parallel()
 	for _, length := range []int{1, 32, 48} {
 		value, err := randomValue(length)
 		if err != nil || !regexp.MustCompile(`^[A-Za-z0-9]+$`).MatchString(value) || len(value) != length {
@@ -310,6 +316,7 @@ func TestSetKeyAddsOrReplacesAKeyAndAsksForTheValueLast(t *testing.T) {
 }
 
 func TestCompareKeysComparesDecodedValuesAndReturnsKeysOnly(t *testing.T) {
+	t.Parallel()
 	committed := map[string]any{
 		"unchanged":      "same",
 		"unchanged_list": []any{"a", map[string]any{"b": 1}},
@@ -341,6 +348,7 @@ func TestCompareKeysComparesDecodedValuesAndReturnsKeysOnly(t *testing.T) {
 }
 
 func TestReadEncryptedReadsAVaultFromItsBytes(t *testing.T) {
+	t.Parallel()
 	const password = "committed version passphrase"
 	encrypted := quickVault(t, filepath.Join(t.TempDir(), "secrets.age"), password, "zeta: sentinel-value\nalpha: 1\n")
 	values, err := ReadEncrypted(encrypted, password)
@@ -360,6 +368,7 @@ func TestReadEncryptedReadsAVaultFromItsBytes(t *testing.T) {
 // line of its mapping with the mapping's indentation, and nothing else in
 // the text changes.
 func TestANestedSecretGoesIntoItsMappingAndNothingElseChanges(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct{ text, keyPath, want string }{
 		"a new vault": {"", "mmwatchdog_secret_files smtp-password",
 			"mmwatchdog_secret_files:\n  smtp-password: \"Zx9new\"\n"},
@@ -419,6 +428,7 @@ func TestANestedSecretGoesIntoItsMappingAndNothingElseChanges(t *testing.T) {
 // A replaced name's lines are its own line down to the next name of its
 // mapping or the mapping's end; comments and the other names stay.
 func TestAReplacedNestedValueKeepsCommentsAndOtherNames(t *testing.T) {
+	t.Parallel()
 	const vault = "# Shop\nfiles:\n  # The user\n  smtp-user: sentinel-one\n  # The password\n  smtp-password: sentinel-old # rotated\n  # The certificate\n  tls: |\n    sentinel line one\n    sentinel line two\n\n# Next\nzeta: sentinel-two\n"
 	for name, tc := range map[string]struct{ keyPath, value, want string }{
 		"a name between names": {"files smtp-password", "Zx9new",
@@ -438,6 +448,7 @@ func TestAReplacedNestedValueKeepsCommentsAndOtherNames(t *testing.T) {
 // A certificate below a key is a literal block indented below its name, and
 // reads back as the same text, also with an empty line inside.
 func TestANestedValueOfSeveralLinesReadsBackAsTheSameText(t *testing.T) {
+	t.Parallel()
 	const certificate = "-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIU\n\nAAAA==\n-----END CERTIFICATE-----\n"
 	got, err := withValueOf(t, "files:\n  user: sentinel-one\nzeta: sentinel-two\n", "files tls ca.pem", certificate)
 	want := "files:\n  user: sentinel-one\n  tls:\n    ca.pem: |\n      -----BEGIN CERTIFICATE-----\n      MIIBszCCAVmgAwIBAgIU\n\n      AAAA==\n      -----END CERTIFICATE-----\nzeta: sentinel-two\n"
@@ -529,6 +540,7 @@ func TestAddRandomKeySetsANestedName(t *testing.T) {
 }
 
 func TestKeyPathNames(t *testing.T) {
+	t.Parallel()
 	for _, keyPath := range [][]string{{"files"}, {"files", "ca.pem"}, {"files", "smtp password"}, {"files", "ünïcode", "9lives"}, {"files", "a:b"}} {
 		if err := CheckKeyPath(keyPath); err != nil {
 			t.Fatal(keyPath, err)

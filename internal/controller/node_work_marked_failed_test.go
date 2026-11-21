@@ -16,6 +16,7 @@ import (
 // retention can end it. A run that its own mmx process still holds is
 // refused.
 func TestMarkNodeWorkFailedRecordsTheWorkOfANodeMMXCannotReach(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "setup", Nodes: []any{"a", "b"}})
 	for i := range r.Entries {
 		r.Entries[i].JobID = "job-on-" + r.Entries[i].Node

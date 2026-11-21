@@ -12,6 +12,7 @@ import (
 )
 
 func TestModuleStagingKeepsFrozenAssetsSeparate(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	source := filepath.Join(t.TempDir(), "program")
 	contents := []byte("#!/bin/sh\nexit 0\n")
@@ -58,6 +59,7 @@ func TestModuleStagingKeepsFrozenAssetsSeparate(t *testing.T) {
 }
 
 func TestModuleAdmissionRejectsUnsafeCatalogs(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir()}
 	for _, modules := range []map[string]modules.Module{
 		{},

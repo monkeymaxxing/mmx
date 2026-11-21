@@ -13,6 +13,7 @@ import (
 // The node replaces one root-only JSON line per project and playbook, and
 // refuses a name that is not a plain project or playbook name.
 func TestRecordLastSuccessfulRunReplacesOneLine(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() != 0 {
 		t.Skip("node state requires root; exercised by the native Linux suite")
 	}

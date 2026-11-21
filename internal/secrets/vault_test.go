@@ -25,6 +25,7 @@ func cleanEnvironment(t *testing.T) {
 // vault holds only the example key, which nothing reads. An empty vault, as
 // mmx secrets write-passphrase-file creates, starts the same way.
 func TestANewVaultTakesALineAddedBelowItsStartingText(t *testing.T) {
+	t.Parallel()
 	const password = "test editor passphrase"
 	const example = "replace this line with your own secret key and value"
 	for name, tc := range map[string]struct {
@@ -279,6 +280,7 @@ func TestRejectedEditReopensTheEditorWithTheEditedText(t *testing.T) {
 
 // Without a way to ask, a rejected edit fails and says nothing was saved.
 func TestRejectedEditWithoutAskingSaysNothingWasSaved(t *testing.T) {
+	t.Parallel()
 	const password = "test editor passphrase"
 	path := filepath.Join(t.TempDir(), "secrets.age")
 	if err := Write(path, password, []byte("token: old-value\n")); err != nil {
@@ -299,6 +301,7 @@ func TestRejectedEditWithoutAskingSaysNothingWasSaved(t *testing.T) {
 // A passphrase file that group or others can read gets a warning on standard
 // error that names the file and the chmod command; the passphrase still works.
 func TestPassphraseFileReadableByOthersWarns(t *testing.T) {
+	t.Parallel()
 	for mode, wantWarning := range map[os.FileMode]bool{0600: false, 0400: false, 0640: true, 0604: true, 0644: true} {
 		path := filepath.Join(t.TempDir(), "passphrase")
 		if err := os.WriteFile(path, []byte("test passphrase\n"), 0600); err != nil {

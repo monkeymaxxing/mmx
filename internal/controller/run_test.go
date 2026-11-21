@@ -38,6 +38,7 @@ func receive(t *testing.T, c <-chan string) string {
 	}
 }
 func TestStreamingAndFixedBatches(t *testing.T) {
+	t.Parallel()
 	for _, batch := range []bool{false, true} {
 		t.Run(fmt.Sprint(batch), func(t *testing.T) {
 			c, r := fleet(t, config.FleetStage{ID: "setup", Nodes: "all", OnNodeFailure: "continue", WaitForAllInBatch: batch})
@@ -102,6 +103,7 @@ func TestStreamingAndFixedBatches(t *testing.T) {
 }
 
 func TestFailurePoliciesDependenciesAndRecordedRetry(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []string{"continue", "stop_fleet_stage", "stop_run"} {
 		t.Run(policy, func(t *testing.T) {
 			c, r := fleet(t,
@@ -191,6 +193,7 @@ func TestFailurePoliciesDependenciesAndRecordedRetry(t *testing.T) {
 // percentage counts the fleet stage's selected nodes, rounded down, and retry counts
 // only its own failures against the same allowance.
 func TestFailedNodesAllowedDelaysTheStopPolicy(t *testing.T) {
+	t.Parallel()
 	for _, allowance := range []config.FailureAllowance{"1", "50%"} {
 		t.Run(string(allowance), func(t *testing.T) {
 			c, r := fleet(t,
@@ -241,6 +244,7 @@ func TestFailedNodesAllowedDelaysTheStopPolicy(t *testing.T) {
 // Work a retry does not admit keeps an earlier job's last real outcome, so
 // status and a later retry still reconcile it.
 func TestRetryKeepsUncertainEntryWhenNotAdmitted(t *testing.T) {
+	t.Parallel()
 	for _, variant := range []string{"stop", "stop_fleet_stage"} {
 		t.Run(variant, func(t *testing.T) {
 			fleetStages := []config.FleetStage{
@@ -295,6 +299,7 @@ func TestRetryKeepsUncertainEntryWhenNotAdmitted(t *testing.T) {
 // A new stop_run failure during retry leaves a later fleet stage's uncertain entry
 // for status and retry to reconcile.
 func TestRetryPolicyStopKeepsUncertainEntry(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t,
 		config.FleetStage{ID: "base", Nodes: []any{"a", "b"}, OnNodeFailure: "continue"},
 		config.FleetStage{ID: "gate", Nodes: []any{"a", "b"}, OnNodeFailure: "stop_run", Requires: config.Requires{SameNode: []string{"base"}}},
@@ -347,6 +352,7 @@ func TestRetryPolicyStopKeepsUncertainEntry(t *testing.T) {
 // stop_fleet stage stops admission when the controller observes the required failure,
 // before the failed node's failure handling and cleanup finish.
 func TestStopFleetStageTriggersOnObservedFailureBeforeCleanup(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "setup", Nodes: "all", MaxNodesAtOnce: "2", OnNodeFailure: "stop_fleet_stage"})
 	cleanup, bDone := make(chan struct{}), make(chan struct{})
 	started := make(chan string, 3)
@@ -392,6 +398,7 @@ func TestStopFleetStageTriggersOnObservedFailureBeforeCleanup(t *testing.T) {
 // Retry reconciles an earlier job still in cleanup after a failure the first
 // run already observed and stopped on; that failure must not stop the retry.
 func TestRetryReconcilingEarlierFailedJobDoesNotStopFleetStage(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "setup", Nodes: []any{"a", "b"}, MaxNodesAtOnce: "1", OnNodeFailure: "stop_fleet_stage"})
 	old := protocol.Response{ID: "J1", Status: "running", Results: []protocol.Result{{Task: "deploy/verify", Status: "failed"}}}
 	retrying := false
@@ -430,6 +437,7 @@ func TestRetryReconcilingEarlierFailedJobDoesNotStopFleetStage(t *testing.T) {
 }
 
 func TestFailedNodeDoesNotResumeAtNextFleetStage(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	fail := filepath.Join(dir, "fail")
 	if err := os.WriteFile(fail, nil, 0600); err != nil {
@@ -476,6 +484,7 @@ func TestFailedNodeDoesNotResumeAtNextFleetStage(t *testing.T) {
 // A lost answer does not establish completion of the earlier node fleet stage. Its
 // original job remains available to status and retry before later work starts.
 func TestUnconfirmedNodeJobStopsLaterWorkUntilReconciled(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t,
 		config.FleetStage{ID: "first", Nodes: []any{"a", "b"}},
 		config.FleetStage{ID: "later", Nodes: []any{"a", "b"}},

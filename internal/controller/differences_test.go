@@ -20,6 +20,7 @@ import (
 // A finished result's full differences are downloaded and verified; a failed
 // download is housekeeping and leaves the task outcome alone.
 func TestFetchDiffsVerifiesArtifacts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	text := "--- before\n+++ after\n-old\n+new\n"
 	ref, _ := assets.Hash(ctx, strings.NewReader(text))

@@ -180,6 +180,7 @@ func TestTwoInventoryNamesThatReachOneMachineFail(t *testing.T) {
 // Two names with one address are a choice the inventory shows, such as a load
 // balancer on an application server: both keep the machine.
 func TestTwoInventoryNamesWithOneAddressShareTheirMachine(t *testing.T) {
+	t.Parallel()
 	r := &Run{Inventory: config.Inventory{Nodes: map[string]config.Node{
 		"app02": {Address: "10.0.0.2"}, "loadbalancer": {Address: "10.0.0.2"}, "typo": {Address: "app02.example.com"}}}, machines: &sync.Map{}}
 	conn := &Connection{NodeID: "machine", BootID: "boot"}
@@ -308,6 +309,7 @@ func TestNodeThatCannotAnswerTheRebootQuestionGetsNoNodeJob(t *testing.T) {
 // which no node would ever recognize the controller machine. A machine
 // that does not run Linux, such as a Mac, has none and sends none.
 func TestThisControllerMachineHasABootIDOnLinux(t *testing.T) {
+	t.Parallel()
 	machine, err := thisControllerMachine()
 	if linux := runtime.GOOS == "linux"; err != nil || linux != (machine.BootID != "") {
 		t.Fatalf("%s: %+v %v", runtime.GOOS, machine, err)
@@ -323,6 +325,7 @@ func TestThisControllerMachineHasABootIDOnLinux(t *testing.T) {
 // Linux has no boot ID, and sends none. A machine ID that cannot be read
 // stays empty on every system, because the boot ID alone can decide.
 func TestControllerMachineWithoutABootID(t *testing.T) {
+	t.Parallel()
 	unreadable := func() (string, error) {
 		return "", errors.New("open /proc/sys/kernel/random/boot_id: permission denied")
 	}
@@ -516,6 +519,7 @@ func TestLinuxNodeWithoutAValidMachineIDIsToldWhatToDo(t *testing.T) {
 // The answers that MMX took before are taken as before: a machine ID file
 // with or without a final line break, and empty lines before the answer.
 func TestFirstAnswerOfALinuxNode(t *testing.T) {
+	t.Parallel()
 	want := []string{"Linux", "x86_64", "1000", "deploy", "0b0b0b0b-0000-4000-8000-000000000000", "0123456789abcdef0123456789abcdef", "10.0.0.1", "5000", "10.0.0.2", "22"}
 	for name, output := range map[string]string{
 		"a file that ends with a line break": "Linux\nx86_64\n1000\ndeploy\n0b0b0b0b-0000-4000-8000-000000000000\nsystemd\n0123456789abcdef0123456789abcdef\n\n10.0.0.1 5000 10.0.0.2 22\n",

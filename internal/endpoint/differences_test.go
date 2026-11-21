@@ -15,6 +15,7 @@ import (
 )
 
 func TestDifferenceDownloadAuthenticatesAndChecksBytes(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() != 0 {
 		t.Skip("native Linux root test")
 	}

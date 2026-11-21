@@ -203,6 +203,7 @@ func TestResumeBlocksConsumersWhenAReadFileSecretCannotBeReadAgain(t *testing.T)
 // consumes it is blocked, naming the producing fleet stage and task, and the
 // completed command does not run again.
 func TestResumeBlocksConsumersOfAShellSecret(t *testing.T) {
+	t.Parallel()
 	out := t.TempDir()
 	content := "{{ .outputs.create_token.a.token }}"
 	c, r := fleet(t,

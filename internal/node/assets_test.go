@@ -17,6 +17,7 @@ import (
 )
 
 func TestUploadAdmissionAndImmutability(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() != 0 {
 		t.Skip("native Linux root test")
 	}
@@ -68,6 +69,7 @@ func TestUploadAdmissionAndImmutability(t *testing.T) {
 // it is older than hostRetention; admitted, still transferring, and recent
 // uploads stay.
 func TestUploadCleanupProtectsAdmittedAndInProgressAssets(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir()}
 	ids := []string{strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64), strings.Repeat("d", 64)}
 	for _, id := range ids {
@@ -107,6 +109,7 @@ func TestUploadCleanupProtectsAdmittedAndInProgressAssets(t *testing.T) {
 }
 
 func TestDirectorySourceAdmission(t *testing.T) {
+	t.Parallel()
 	s := Server{Root: t.TempDir(), RuntimeRoot: t.TempDir()}
 	id := strings.Repeat("a", 64)
 	ref, err := assets.Hash(context.Background(), strings.NewReader("source"))

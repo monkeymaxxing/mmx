@@ -24,6 +24,7 @@ import (
 )
 
 func TestTimeoutAllowsFallbackButAuthorizationDoesNot(t *testing.T) {
+	t.Parallel()
 	if !ReachabilityFailure(os.ErrDeadlineExceeded) || ReachabilityFailure(context.Canceled) || ReachabilityFailure(&HTTPError{Status: 403}) || ReachabilityFailure(&IdentityError{Reason: "wrong key"}) {
 		t.Fatal("incorrect SSH fallback classification")
 	}
@@ -82,6 +83,7 @@ func exchange(t *testing.T, conn net.Conn, in *bufio.Reader, method, path string
 }
 
 func TestSessionProofBindsNodeUserAndConnection(t *testing.T) {
+	t.Parallel()
 	identity, err := LoadIdentity(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -161,6 +163,7 @@ func TestSessionProofBindsNodeUserAndConnection(t *testing.T) {
 // Like an SSH login, a connection is authorized once. Removing a key refuses
 // the next connection; requests already on an open connection continue.
 func TestHTTPSAuthorizesEachConnectionOnceAndPinsServer(t *testing.T) {
+	t.Parallel()
 	identity, err := LoadIdentity(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -244,6 +247,7 @@ func TestHTTPSAuthorizesEachConnectionOnceAndPinsServer(t *testing.T) {
 
 // Only a TLS connection can authenticate, and nothing else is served first.
 func TestUnauthenticatedConnectionsReachNoTaskBlock(t *testing.T) {
+	t.Parallel()
 	s := &Server{Info: Info{TLSPin: "pin"}, Authorize: func(context.Context, string, ssh.PublicKey, string, string) error { return nil }}
 	for _, path := range []string{"/v1/info", "/v1/submit", "/v1/progress", "/v1/session"} {
 		method := "POST"
@@ -262,6 +266,7 @@ func TestUnauthenticatedConnectionsReachNoTaskBlock(t *testing.T) {
 }
 
 func TestCertificateRenewalPreservesPinnedKey(t *testing.T) {
+	t.Parallel()
 	identity, err := LoadIdentity(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

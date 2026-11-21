@@ -14,6 +14,7 @@ import (
 // time_limit from a var stops the node task on the node, and the reboot at
 // the end of a fleet stage waits as long as the node's var says.
 func TestANodeJobCarriesTheNodesDurations(t *testing.T) {
+	t.Parallel()
 	limit := "{{ .vars.limit }}"
 	p := config.Project{FleetStages: []config.FleetStage{{ID: "work", Nodes: "a", NodeTasks: []config.Task{
 		{ID: "slow", Module: "shell", ModuleInputs: &modules.Shell{Script: "sleep 30"}, TimeLimit: &limit, Retry: &config.Retry{Disabled: true}},

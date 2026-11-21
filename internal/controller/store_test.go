@@ -17,6 +17,7 @@ import (
 )
 
 func TestProgressUpdatesOnlyTheSelectedEntry(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "setup", Nodes: "all"})
 	if err := c.saveStatus(r); err != nil {
 		t.Fatal(err)
@@ -85,6 +86,7 @@ func (v waitingJSON) MarshalJSON() ([]byte, error) {
 }
 
 func TestNodesSaveProgressIndependently(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "setup", Nodes: "all"})
 	waiting := waitingJSON{started: make(chan struct{}), release: make(chan struct{})}
 	c.executeNode = func(ctx context.Context, _ *Run, _ config.FleetStage, en Entry, _ bool, save func(Entry) error) (Entry, error) {
@@ -165,6 +167,7 @@ func BenchmarkSaveNodeProgress(b *testing.B) {
 // A new job ID and every finished or uncertain response are saved durably;
 // running progress under the published job only replaces the file.
 func TestProgressOnlySavesRunningProgressOfPublishedJob(t *testing.T) {
+	t.Parallel()
 	running := Entry{JobID: "job", Response: protocol.Response{ID: "job", Status: "running"}}
 	for _, tt := range []struct {
 		name      string
@@ -188,6 +191,7 @@ func TestProgressOnlySavesRunningProgressOfPublishedJob(t *testing.T) {
 // Unchanged bytes are not rewritten once durable, but progress saved only by
 // replacement is written durably when the same bytes must become durable.
 func TestEntrySaverSkipsOnlyDurableDuplicates(t *testing.T) {
+	t.Parallel()
 	c, r := fleet(t, config.FleetStage{ID: "setup", Nodes: "a"})
 	path := c.entryPath(r.ID, r.Entries[0])
 	inode := func() uint64 {
@@ -221,6 +225,7 @@ func TestEntrySaverSkipsOnlyDurableDuplicates(t *testing.T) {
 // liveInterval: newer progress is written when the interval ends, and finish
 // writes the outcome at once and drops pending progress.
 func TestEntrySaverSpacesProgressWrites(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		c, r := fleet(t, config.FleetStage{ID: "setup", Nodes: "a"})
 		save, finish := c.entrySaver(r.ID, Entry{FleetStage: "setup", Node: "a", JobID: "job"})
