@@ -1,5 +1,12 @@
 # MMX development
 
+## Product goal
+
+Small, boring, agent-first Linux configuration management in pure Go: one clear
+happy path, explicit names that humans and coding agents read cleanly, minimal
+dependencies, and safe remote execution and recovery without heavy platform
+bloat. Reject operational theater and unnecessary layers.
+
 **Read the [documentation map](docs/changing-mmx/documentation-map.md) before you change
 behavior, a name that users read, or a document.** The documentation map says
 which document owns each kind of fact, how module pages are built, and what
