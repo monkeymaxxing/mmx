@@ -181,6 +181,20 @@ func controllerMachineFileReads(s FleetStage) []any {
 	return reads
 }
 
+// controllerMachineTemplateReads is what a fleet stage's template
+// save_on_controller_machine entries read, for the limit check when the fleet
+// stage has no kept nodes: output entries write nothing without kept nodes,
+// while template entries would still write.
+func controllerMachineTemplateReads(s FleetStage) []any {
+	var reads []any
+	for _, e := range s.SaveOnControllerMachine {
+		if e.Template != "" {
+			reads = append(reads, e.Path, e.TemplateText, "{{ .outputs."+s.ID+" }}")
+		}
+	}
+	return reads
+}
+
 // secretOutputs lists the outputs of a fleet stage that visibly hold a secret:
 // those that read a named secret, or the result of one of its node tasks that
 // marks its value secret (read_file with content_is_secret, shell with

@@ -69,6 +69,13 @@ func (n *NetworkManagerConnectionFile) DurationInputs(visit func(string, *string
 	visit("restore_unless_controller_confirms_within", &n.RestoreUnlessControllerConfirmsWithin, confirmationWithin)
 }
 
+func (f *FirewalldZoneMembership) DurationInputs(visit func(string, *string, func(string) error)) {
+	visit("restore_unless_controller_confirms_within", &f.RestoreUnlessControllerConfirmsWithin, func(s string) error {
+		_, err := FirewalldZoneMembership{RestoreUnlessControllerConfirmsWithin: s}.confirmationWait()
+		return err
+	})
+}
+
 func (p *Package) DurationInputs(visit func(string, *string, func(string) error)) {
 	visit("wait_for_apt_lock_at_most", &p.WaitForAptLockAtMost, func(s string) error { _, err := aptLockWait(p.Module(), s); return err })
 }

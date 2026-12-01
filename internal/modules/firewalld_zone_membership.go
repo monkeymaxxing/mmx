@@ -38,8 +38,10 @@ func (f *FirewalldZoneMembership) Prepare(string) error {
 	if err := validatePresence(f.State); err != nil {
 		return err
 	}
-	if _, err := f.confirmationWait(); err != nil {
-		return err
+	if writtenDuration(f.RestoreUnlessControllerConfirmsWithin) {
+		if _, err := f.confirmationWait(); err != nil {
+			return err
+		}
 	}
 	if f.State == "absent" {
 		if f.InterfacesNotListed != "" || f.SourceNetworksNotListed != "" || len(f.Interfaces)+len(f.SourceNetworks) == 0 {

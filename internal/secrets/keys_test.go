@@ -552,3 +552,14 @@ func TestKeyPathNames(t *testing.T) {
 		}
 	}
 }
+
+func TestValueAtEmptyMappingReturnsErrorWithoutPanic(t *testing.T) {
+	t.Parallel()
+	values := map[string]any{"empty": map[string]any{}}
+	if _, err := ValueAt(values, []string{"empty"}); err == nil || !strings.Contains(err.Error(), "holds no names") {
+		t.Fatalf("expected clean error for empty mapping, got %v", err)
+	}
+	if _, err := ValueAt(values, []string{"empty", "missing"}); err == nil || !strings.Contains(err.Error(), "holds no names") {
+		t.Fatalf("expected clean error for child of empty mapping, got %v", err)
+	}
+}

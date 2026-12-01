@@ -576,10 +576,18 @@ func (d *Directory) TrackedInChanges() bool {
 	return d.Source != "" || d.Deletes()
 }
 
-// HashConfiguration hashes a directory deletion: whether the directory
-// exists and, for delete_everything_inside_except, the names inside it.
+// HashConfiguration hashes a directory deletion or source-sync membership:
+// whether the directory exists and the names (or recursive non-directory paths)
+// inside it.
 func (d *Directory) HashConfiguration(ctx context.Context, h hash.Hash, apply bool, s value.Scope) error {
-	exists, names, err := DeletionInput(*d, apply)
+	var exists bool
+	var names []string
+	var err error
+	if d.Source != "" && d.AlsoDeleteEntriesNotInSource {
+		exists, names, err = SourceMembershipInput(ctx, *d, apply)
+	} else {
+		exists, names, err = DeletionInput(*d, apply)
+	}
 	if err != nil {
 		return err
 	}
@@ -595,13 +603,17 @@ func (d *Directory) HashConfiguration(ctx context.Context, h hash.Hash, apply bo
 }
 
 // TrackedInputs lists a deletion's directory, or each file a source tree
-// copies.
+// copies (plus the directory's recursive membership when
+// also_delete_entries_not_in_source is set).
 func (d *Directory) TrackedInputs() []TrackedInput {
 	if d.Deletes() {
 		return []TrackedInput{{Kind: "config", Path: d.Path, Content: d}}
 	}
 	var out []TrackedInput
 	if d.Source != "" {
+		if d.AlsoDeleteEntriesNotInSource {
+			out = append(out, TrackedInput{Kind: "config", Path: d.Path, Content: d})
+		}
 		for _, entry := range d.Entries {
 			if !entry.Directory {
 				path := filepath.Join(d.Path, filepath.FromSlash(entry.Path))

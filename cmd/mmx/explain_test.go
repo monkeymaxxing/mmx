@@ -362,6 +362,222 @@ func TestHumanExplainShowsTheFailureAllowance(t *testing.T) {
 	}
 }
 
+func TestExplainIncludesNestedStructArgumentsAndRedactsSecrets(t *testing.T) {
+	t.Setenv("MMX_RUNNER_DIR", t.TempDir())
+	dir := t.TempDir()
+	t.Chdir(dir)
+	writeCLIProject(t, dir, "inventories/example.yml", "nodes:\n  web01: {address: web01.example.net, vars: {check_dir: /srv/app}}\n")
+	writeCLIProject(t, dir, "files/app.conf", "hello\n")
+	writeCLIProject(t, dir, "mmx_project_settings.yml", `project_name: test
+default_inventory: example
+fleet_stages:
+- id: configure
+  nodes: all
+  node_tasks:
+  - id: checked_file
+    file:
+      path: /etc/app.conf
+      source: files/app.conf
+      permissions_mode: '0600'
+      check_new_file:
+        shell:
+          script: check "$CANDIDATE" "$TOKEN"
+          run_from_directory: '{{ .vars.check_dir }}'
+          env:
+            CANDIDATE: '{{ .new_file.path }}'
+            TOKEN: '{{ .secrets.check_token }}'
+  - id: filtered_file
+    edit_file:
+      path: /etc/existing.conf
+      content_filter:
+        shell:
+          script: sed 's/a/b/'
+          env:
+            FILTER_SECRET: '{{ .secrets.filter_token }}'
+      check_new_file:
+        shell:
+          script: test -s "$NEW_FILE"
+          env:
+            NEW_FILE: '{{ .new_file.path }}'
+  - id: guarded_shell
+    shell:
+      script: echo run
+      run_only_if_this_command_succeeds:
+        script: test -f /tmp/needed
+        true_exit_codes: [0, 2]
+      skip_if_this_command_succeeds: test -f /tmp/done
+  - id: guarded_reboot
+    reboot:
+      run_only_if_this_command_succeeds: test -f /var/run/reboot-required
+      skip_if_this_command_succeeds:
+        script: test -f /var/run/no-reboot
+        false_exit_codes: [1, 3]
+`)
+	out, code, err := captureCommand(t, "explain", "example", "--json")
+	var view config.Inspection
+	if code != 0 || err != nil || json.Unmarshal([]byte(out), &view) != nil {
+		t.Fatal(code, err, out)
+	}
+	byTask := map[string]map[string]config.Argument{}
+	for _, task := range view.FleetStages[0].NodeTasks {
+		if task.Status != "ready" {
+			t.Fatalf("expected ready task %s, got %s", task.Path, task.Status)
+		}
+		args := map[string]config.Argument{}
+		for _, arg := range task.Arguments {
+			args[arg.Field] = arg
+		}
+		byTask[task.Path] = args
+	}
+
+	// file.check_new_file exposes its script and resolved/redacted env, without leaking internal asset fields.
+	fileArgs := byTask["configure/checked_file"]
+	if got := fileArgs["file.check_new_file.shell.script"]; got.Status != "literal" || got.Value != `check "$CANDIDATE" "$TOKEN"` {
+		t.Fatalf("file check script: %+v", got)
+	}
+	if got := fileArgs["file.check_new_file.shell.run_from_directory"]; got.Status != "resolved" || got.Value != "/srv/app" {
+		t.Fatalf("file check dir: %+v", got)
+	}
+	if got := fileArgs["file.check_new_file.shell.env.TOKEN"]; got.Status != "secret" || got.Value != nil || fmt.Sprint(got.Secrets) != "[check_token]" {
+		t.Fatalf("file check secret env: %+v", got)
+	}
+	if got := fileArgs["file.check_new_file.shell.env.CANDIDATE"]; got.Status != "runtime" {
+		t.Fatalf("file check runtime env: %+v", got)
+	}
+	if _, leaked := fileArgs["file.asset"]; leaked {
+		t.Fatalf("internal non-YAML asset field leaked into explain: %+v", fileArgs["file.asset"])
+	}
+
+	// edit_file.content_filter and check_new_file expose scripts while keeping secrets redacted.
+	editArgs := byTask["configure/filtered_file"]
+	if got := editArgs["edit_file.content_filter.shell.script"]; got.Status != "literal" || got.Value != `sed 's/a/b/'` {
+		t.Fatalf("edit_file filter script: %+v", got)
+	}
+	if got := editArgs["edit_file.content_filter.shell.env.FILTER_SECRET"]; got.Status != "secret" || got.Value != nil || fmt.Sprint(got.Secrets) != "[filter_token]" {
+		t.Fatalf("edit_file filter secret: %+v", got)
+	}
+	if got := editArgs["edit_file.check_new_file.shell.script"]; got.Status != "literal" || got.Value != `test -s "$NEW_FILE"` {
+		t.Fatalf("edit_file check script: %+v", got)
+	}
+
+	// shell guards expose both command guard structs.
+	shellArgs := byTask["configure/guarded_shell"]
+	if got := shellArgs["shell.run_only_if_this_command_succeeds.script"]; got.Status != "literal" || got.Value != "test -f /tmp/needed" {
+		t.Fatalf("shell only-if guard: %+v", got)
+	}
+	if got := shellArgs["shell.run_only_if_this_command_succeeds.true_exit_codes"]; got.Status != "literal" || fmt.Sprint(got.Value) != "[0 2]" {
+		t.Fatalf("shell only-if codes: %+v", got)
+	}
+	if got := shellArgs["shell.skip_if_this_command_succeeds.script"]; got.Status != "literal" || got.Value != "test -f /tmp/done" {
+		t.Fatalf("shell skip-if guard: %+v", got)
+	}
+
+	// reboot guards expose both command guard structs so callers inspecting explain JSON see them.
+	rebootArgs := byTask["configure/guarded_reboot"]
+	if got := rebootArgs["reboot.run_only_if_this_command_succeeds.script"]; got.Status != "literal" || got.Value != "test -f /var/run/reboot-required" {
+		t.Fatalf("reboot only-if guard: %+v", got)
+	}
+	if got := rebootArgs["reboot.skip_if_this_command_succeeds.script"]; got.Status != "literal" || got.Value != "test -f /var/run/no-reboot" {
+		t.Fatalf("reboot skip-if guard: %+v", got)
+	}
+	if got := rebootArgs["reboot.skip_if_this_command_succeeds.false_exit_codes"]; got.Status != "literal" || fmt.Sprint(got.Value) != "[1 3]" {
+		t.Fatalf("reboot skip-if codes: %+v", got)
+	}
+}
+
+func TestExplainWholeValueCommandAndYAMLOnlyWrittenArguments(t *testing.T) {
+	t.Setenv("MMX_RUNNER_DIR", t.TempDir())
+	dir := t.TempDir()
+	t.Chdir(dir)
+	writeCLIProject(t, dir, "inventories/example.yml", `nodes:
+  web01:
+    address: web01.example.net
+    vars:
+      check:
+        shell:
+          script: 'check "$CANDIDATE" "$TOKEN"'
+          env:
+            CANDIDATE: '{{ .new_file.path }}'
+            TOKEN: '{{ .secrets.check_token }}'
+`)
+	writeCLIProject(t, dir, "files/conf.d/a.conf", "a=1\n")
+	writeCLIProject(t, dir, "files/eth0.tmpl", "auto eth0\niface eth0 inet dhcp\n")
+	digest := strings.Repeat("a", 64)
+	writeCLIProject(t, dir, "mmx_project_settings.yml", `project_name: test
+default_inventory: example
+fleet_stages:
+- id: configure
+  nodes: all
+  node_tasks:
+  - id: whole_check
+    file:
+      path: /etc/app.conf
+      content: hello
+      permissions_mode: '0600'
+      check_new_file: '{{ .vars.check }}'
+  - id: synced_dir
+    directory:
+      path: /etc/app/conf.d
+      source: files/conf.d
+  - id: net_file
+    ifupdown_interfaces_file:
+      path: /etc/network/interfaces.d/eth0
+      template: files/eth0.tmpl
+  - id: fetched
+    download:
+      url: https://example.com/app.gz
+      sha256: `+digest+`
+      decompress: gzip
+      path: /usr/local/bin/app
+      permissions_mode: '0755'
+`)
+	out, code, err := captureCommand(t, "explain", "example", "--json")
+	var view config.Inspection
+	if code != 0 || err != nil || json.Unmarshal([]byte(out), &view) != nil {
+		t.Fatal(code, err, out)
+	}
+	byTask := map[string]map[string]config.Argument{}
+	for _, task := range view.FleetStages[0].NodeTasks {
+		args := map[string]config.Argument{}
+		for _, arg := range task.Arguments {
+			args[arg.Field] = arg
+		}
+		byTask[task.Path] = args
+	}
+
+	// Whole-value check_new_file merges resolved command arguments with dotted paths.
+	wholeArgs := byTask["configure/whole_check"]
+	if got := wholeArgs["file.check_new_file.shell.script"]; got.Status != "literal" || got.Value != `check "$CANDIDATE" "$TOKEN"` {
+		t.Fatalf("whole-value check script: %+v", got)
+	}
+	if got := wholeArgs["file.check_new_file.shell.env.CANDIDATE"]; got.Status != "runtime" {
+		t.Fatalf("whole-value check runtime env: %+v", got)
+	}
+	if got := wholeArgs["file.check_new_file.shell.env.TOKEN"]; got.Status != "secret" || got.Value != nil || fmt.Sprint(got.Secrets) != "[check_token]" {
+		t.Fatalf("whole-value check secret env: %+v", got)
+	}
+
+	// Internal yaml:"-" fields (entries, template_text) must not leak into explain.
+	if _, leaked := byTask["configure/synced_dir"]["directory.entries"]; leaked {
+		t.Fatalf("internal directory.entries leaked into explain: %+v", byTask["configure/synced_dir"]["directory.entries"])
+	}
+	if _, leaked := byTask["configure/net_file"]["ifupdown_interfaces_file.template_text"]; leaked {
+		t.Fatalf("internal template_text leaked into explain: %+v", byTask["configure/net_file"]["ifupdown_interfaces_file.template_text"])
+	}
+
+	// Authored download fields stored on File remain visible in explain.
+	dlArgs := byTask["configure/fetched"]
+	if got := dlArgs["download.url"]; got.Value != "https://example.com/app.gz" {
+		t.Fatalf("download.url: %+v", got)
+	}
+	if got := dlArgs["download.sha256"]; got.Value != digest {
+		t.Fatalf("download.sha256: %+v", got)
+	}
+	if got := dlArgs["download.decompress"]; got.Value != "gzip" {
+		t.Fatalf("download.decompress: %+v", got)
+	}
+}
+
 func writeCLIProject(t *testing.T, root, name, content string) {
 	t.Helper()
 	if name == "mmx_project_settings.yml" {

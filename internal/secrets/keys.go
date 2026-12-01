@@ -448,7 +448,11 @@ func ValueAt(values map[string]any, keyPath []string) (string, error) {
 			if depth == 0 {
 				return "", fmt.Errorf("the vault has no secret key %s; mmx secrets list-keys lists the secret keys", name)
 			}
-			return "", fmt.Errorf("the vault's %s has no name %s; its names are %s", place, name, strings.Join(Keys(mapping), ", "))
+			keys := Keys(mapping)
+			if len(keys) == 0 {
+				return "", fmt.Errorf("the vault's %s has no name %s; it holds no names", place, name)
+			}
+			return "", fmt.Errorf("the vault's %s has no name %s; its names are %s", place, name, strings.Join(keys, ", "))
 		}
 	}
 	switch found := found.(type) {
@@ -456,7 +460,11 @@ func ValueAt(values map[string]any, keyPath []string) (string, error) {
 		return found, nil
 	case map[string]any:
 		place := KeyPathText(keyPath)
-		return "", fmt.Errorf("the vault's %s holds names, not one value: %s. Give one more word for the name to read, such as %s %s", place, strings.Join(Keys(found), ", "), place, Keys(found)[0])
+		keys := Keys(found)
+		if len(keys) == 0 {
+			return "", fmt.Errorf("the vault's %s holds no names and no value", place)
+		}
+		return "", fmt.Errorf("the vault's %s holds names, not one value: %s. Give one more word for the name to read, such as %s %s", place, strings.Join(keys, ", "), place, keys[0])
 	}
 	text, err := yaml.Marshal(found)
 	if err != nil {

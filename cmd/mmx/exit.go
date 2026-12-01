@@ -17,6 +17,7 @@ func runExitCode(r *controller.Run) int {
 		f.response(e.Response)
 	}
 	f.selections(r)
+	f.controllerMachineFiles(r)
 	f.outcome(r.Status, "")
 	if f.failed {
 		return 1
@@ -88,6 +89,16 @@ func (f *dryrunFindings) selections(r *controller.Run) {
 		}
 		for _, r := range s.Iterations {
 			f.response(r)
+		}
+	}
+}
+
+// controllerMachineFiles takes in the results of save_on_controller_machine
+// files for the dryrun's whole-run exit code.
+func (f *dryrunFindings) controllerMachineFiles(r *controller.Run) {
+	for _, s := range r.Selections {
+		for _, file := range s.ControllerMachineFiles {
+			f.result(file.Result)
 		}
 	}
 }

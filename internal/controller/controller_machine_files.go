@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"mmx/internal/config"
@@ -82,6 +83,20 @@ func (w *fleetStageWalker) saveOnControllerMachine(fleetStage config.FleetStage,
 			files = append(files, ControllerMachineFile{SaveOnControllerMachineIndex: i, Node: node, Path: path, Result: result})
 		}
 		if entry.Output == "" {
+			if len(sel.LeftOut) > 0 {
+				field := config.ControllerMachineFileField(i)
+				files = append(files, ControllerMachineFile{
+					SaveOnControllerMachineIndex: i,
+					Result: protocol.Result{
+						Task:        field,
+						Status:      "failed",
+						Change:      "unchanged",
+						FailureKind: "config",
+						Reason:      fmt.Sprintf("%s: --limit excludes nodes from fleet stage %s (%s), so the template cannot write from its whole output collection; include all selected nodes in --limit or omit --limit", field, sel.Path, strings.Join(sel.LeftOut, ", ")),
+					},
+				})
+				continue
+			}
 			save("")
 			continue
 		}

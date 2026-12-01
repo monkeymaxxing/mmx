@@ -259,20 +259,23 @@ func underWholeValue(t Task, field string) bool {
 // to this point, with the values that the task's whole-value references
 // stand for, when validation knows them all on the controller machine. A
 // value known only on the node is checked against the field's type there.
-func checkModuleWithWholeValues(t Task, s value.Scope) error {
+// It also returns resolved arguments for any nested commands supplied through
+// whole-value references so mmx explain displays them with the same dotted
+// field paths and secret/runtime statuses as inline commands.
+func checkModuleWithWholeValues(t Task, s value.Scope) ([]Argument, error) {
 	if len(t.WholeValueReferences) == 0 {
-		return nil
+		return nil, nil
 	}
 	resolved, err := ResolveArguments(t, s)
 	if unknown(err) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := prepareModule(&resolved, t.ModuleBase); err != nil {
 		action, _ := t.Action()
-		return t.Sources.Error(action.Name, err)
+		return nil, t.Sources.Error(action.Name, err)
 	}
 	// A whole value can supply a nested command with its own references.
 	// Validate it through the ordinary shell argument and policy checks.
@@ -286,6 +289,7 @@ func checkModuleWithWholeValues(t Task, s value.Scope) error {
 		commandDeclarations[root] = nil // includes names supplied by a loop
 	}
 	commandDeclarations["new_file"] = map[string]bool{"path": true}
+	var out []Argument
 	name, reads := moduleReads(resolved)
 	for _, field := range sortedKeys(reads.Commands) {
 		for _, ref := range t.WholeValueReferences {
@@ -293,27 +297,42 @@ func checkModuleWithWholeValues(t Task, s value.Scope) error {
 				continue
 			}
 			command := reads.Commands[field]
-			check := Task{Module: "shell", ModuleInputs: command, Sources: t.Sources.Sub(name + "." + strings.TrimSuffix(field, ".shell"))}
+			prefix := name + "." + strings.TrimSuffix(field, ".shell")
+			check := Task{Module: "shell", ModuleInputs: command, Sources: t.Sources.Sub(prefix)}
 			err := checkShell(command, commandDeclarations)
+			var checkArgs []Argument
 			if err == nil {
-				_, err = InspectArguments(check, local, true)
+				checkArgs, err = InspectArguments(check, local, true)
 			}
+			var checkPolicyArgs []Argument
 			if err == nil {
-				err = inspectPolicies(check, local)
+				checkPolicyArgs, err = inspectPolicies(check, local)
 			}
 			if err != nil {
-				return SourceError(t.Sources, fieldPath(name, field), ref.Reference, s, fmt.Errorf("The command supplied by %s is invalid: %w. Correct the command value before loading the project again.", ref.Reference, err))
+				return nil, SourceError(t.Sources, fieldPath(name, field), ref.Reference, s, fmt.Errorf("The command supplied by %s is invalid: %w. Correct the command value before loading the project again.", ref.Reference, err))
 			}
 			scripts := command.Reads().ShellScripts
 			for _, script := range sortedKeys(scripts) {
 				if err := checkLiteralScript(fieldPath(name, fieldPath(field, script)), scripts[script], commandDeclarations, true); err != nil {
-					return SourceError(t.Sources, fieldPath(name, field), ref.Reference, s, fmt.Errorf("%w. The shell script comes from %s. Correct the script value before loading the project again.", err, ref.Reference))
+					return nil, SourceError(t.Sources, fieldPath(name, field), ref.Reference, s, fmt.Errorf("%w. The shell script comes from %s. Correct the script value before loading the project again.", err, ref.Reference))
 				}
+			}
+			for _, a := range authoredArguments(check) {
+				a.Field = prefix + "." + a.Field
+				out = append(out, a)
+			}
+			for _, a := range checkArgs {
+				a.Field = prefix + "." + a.Field
+				out = append(out, a)
+			}
+			for _, a := range checkPolicyArgs {
+				a.Field = prefix + "." + a.Field
+				out = append(out, a)
 			}
 			break
 		}
 	}
-	return nil
+	return out, nil
 }
 
 // wholeValueArguments lists a task's whole-value references as public

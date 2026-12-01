@@ -659,7 +659,7 @@ func TestUFWSafeguardAdmitsOnlyTheControllerConnection(t *testing.T) {
 		{"source network", "10.20.0.1", "", []ufwRule{{action: "limit", target: "from 10.20.0.0/24 to any port 20:30 proto tcp"}}, ""},
 		{"laptops exclude administration server", "10.20.0.1", "", []ufwRule{{action: "allow", target: "from 10.20.9.0/24 to any port 22 proto tcp"}}, "only from addresses that do not include"},
 		{"laptops then administration server", "10.20.0.1", "", []ufwRule{{action: "allow", target: "from 10.20.9.0/24 to any port 22 proto tcp"}, {action: "allow", target: "from 10.20.0.1 to any port 22 proto tcp"}}, ""},
-		{"IPv6 against IPv4", "2001:db8::1", "", []ufwRule{{action: "allow", target: "from 10.20.0.0/24 to any port 22 proto tcp"}}, "only from addresses that do not include"},
+		{"IPv6 against IPv4", "2001:db8::1", "", []ufwRule{{action: "allow", target: "from 10.20.0.0/24 to any port 22 proto tcp"}}, "no rule allowing"},
 		{"IPv6 network", "2001:db8::1", "", []ufwRule{{action: "allow", target: "from 2001:db8::/64 to any port 22 proto tcp"}}, ""},
 		{"mapped IPv4", "::ffff:10.20.0.1", "", []ufwRule{{action: "allow", target: "from 10.20.0.0/24 to any port 22 proto tcp"}}, ""},
 		{"unknown source", "", "", []ufwRule{{action: "allow", target: "from 10.20.0.0/24 to any port 22 proto tcp"}}, "MMX cannot check that source"},
@@ -849,16 +849,21 @@ func TestUFWSafeguardTrustsOnlyTheSSHPathSource(t *testing.T) {
 			} else if err == nil || !strings.Contains(err.Error(), test.unknown) || !strings.Contains(err.Error(), "MMX does not know the address that the controller machine's SSH comes from:") || !strings.Contains(err.Error(), "Run the command with --connection ssh_only, or use an incoming rule without from.") || !strings.HasSuffix(err.Error(), "Add an incoming rule such as {action: allow, port: 22, protocol: tcp}.") {
 				t.Fatal(err)
 			}
-			// A rule without from does not need a known source. A deny with
-			// from uses exactly the source check used for an allowance.
+			// A rule without from does not need a known source.
+			state.rules = []ufwRule{{action: "allow", target: "22/tcp"}}
+			if err := run.ufwSafeguard(context.Background(), ufwPlan{}, state, test.inventory); err != nil {
+				t.Fatal(err)
+			}
+			// A preceding source-restricted deny blocks SSH when the source
+			// matches, and is also refused when the SSH source is unknown
+			// because MMX cannot prove the controller is outside that subnet.
 			rule.action = "deny"
 			state.rules = []ufwRule{rule, {action: "allow", target: "22/tcp"}}
 			err = run.ufwSafeguard(context.Background(), ufwPlan{}, state, test.inventory)
-			if test.unknown == "" {
-				if err == nil || !strings.Contains(err.Error(), "before any rule that would allow SSH") {
-					t.Fatal(err)
-				}
-			} else if err != nil {
+			if err == nil || !strings.Contains(err.Error(), "before any rule that would allow SSH") {
+				t.Fatal(err)
+			}
+			if test.unknown != "" && (!strings.Contains(err.Error(), "cannot check its source") || !strings.Contains(err.Error(), "--connection ssh_only")) {
 				t.Fatal(err)
 			}
 		})
@@ -919,4 +924,171 @@ esac
 	if r := (Runtime{Dryrun: true}).UFW(ctx, u, ""); r.Change != "would_change" || !reflect.DeepEqual(r.Value, map[string]any{"added": []any{"allow 80/tcp"}, "default_outgoing": "deny"}) {
 		t.Fatalf("%+v", r)
 	}
+}
+
+func TestUFWSafeguardFollowsIPv6RuleOrder(t *testing.T) {
+	ufwFixture(t, "active")
+	rule := func(action, target string) ufwRule { return ufwRule{false, action, target} }
+	yes := true
+	addHTTP := UFW{IncomingRulesNotListed: "keep", IncomingRules: []UFWRule{{Action: "allow", Port: "443", Proto: "tcp"}}}
+	enable := UFW{Enabled: &yes}
+
+	t.Run("IPv6 deny ahead of dual-family allow refuses lockout", func(t *testing.T) {
+		// show added prints dual-family allow 22/tcp before IPv6-only rules,
+		// while user6.rules denies 2001:db8::/64 first.
+		state := ufwState{
+			active:      false,
+			incoming:    "deny",
+			ipv6Enabled: true,
+			rules:       []ufwRule{rule("allow", "22/tcp"), rule("deny", "from 2001:db8::/64 to any port 22 proto tcp")},
+			ipv6Rules:   []ufwRule{rule("deny", "from 2001:db8::/64 to any port 22 proto tcp"), rule("allow", "22/tcp")},
+		}
+		plan := planUFW(enable, nil, state)
+		err := (Runtime{ControllerConnection: ControllerConnection{Kind: protocol.ConnectionSSH, SourceAddress: "2001:db8::1"}}).ufwSafeguard(context.Background(), plan, state, "2001:db8::2")
+		if err == nil || !strings.Contains(err.Error(), `blocks sshd's TCP port 22 before any rule that would allow SSH`) {
+			t.Fatalf("expected IPv6 lockout refusal, got %v", err)
+		}
+	})
+
+	t.Run("IPv6 allow ahead of dual-family deny is accepted without false refusal", func(t *testing.T) {
+		// show added prints dual-family deny 22/tcp before IPv6-only allow,
+		// while user6.rules allows 2001:db8::/64 first.
+		state := ufwState{
+			active:      true,
+			incoming:    "deny",
+			ipv6Enabled: true,
+			rules:       []ufwRule{rule("deny", "22/tcp"), rule("allow", "from 2001:db8::/64 to any port 22 proto tcp")},
+			ipv6Rules:   []ufwRule{rule("allow", "from 2001:db8::/64 to any port 22 proto tcp"), rule("deny", "22/tcp")},
+		}
+		desired, err := ufwDesiredRules(addHTTP)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan := planUFW(addHTTP, desired, state)
+		err = (Runtime{ControllerConnection: ControllerConnection{Kind: protocol.ConnectionSSH, SourceAddress: "2001:db8::1"}}).ufwSafeguard(context.Background(), plan, state, "2001:db8::2")
+		if err != nil {
+			t.Fatalf("unexpected false refusal on valid IPv6 rule order: %v", err)
+		}
+	})
+
+	t.Run("unknown source with IPv6 enabled requires both IPv4 and IPv6 orders", func(t *testing.T) {
+		state := ufwState{
+			active:      false,
+			incoming:    "deny",
+			ipv6Enabled: true,
+			rules:       []ufwRule{rule("allow", "22/tcp"), rule("deny", "22/tcp")},
+			ipv6Rules:   []ufwRule{rule("deny", "22/tcp"), rule("allow", "22/tcp")},
+		}
+		plan := planUFW(enable, nil, state)
+		err := (Runtime{}).ufwSafeguard(context.Background(), plan, state, "")
+		if err == nil || !strings.Contains(err.Error(), `blocks sshd's TCP port 22 before any rule that would allow SSH`) {
+			t.Fatalf("expected unknown-source refusal when IPv6 order blocks SSH, got %v", err)
+		}
+	})
+
+	t.Run("IPv6-only deny does not block IPv4-only safeguard in edited or reordered lists", func(t *testing.T) {
+		v6DenyThenAllow := []ufwRule{rule("deny", "from 2001:db8::/32 to any port 22 proto tcp"), rule("allow", "22/tcp")}
+		v4Run := Runtime{ControllerConnection: ControllerConnection{Kind: protocol.ConnectionSSH, SourceAddress: "198.51.100.1"}}
+		editedState := ufwState{active: true, incoming: "deny", ipv6Enabled: true, rules: v6DenyThenAllow, ipv6Rules: v6DenyThenAllow}
+		if err := v4Run.ufwSafeguard(context.Background(), ufwPlan{}, editedState, "198.51.100.2"); err != nil {
+			t.Fatalf("expected IPv6-only deny ignored for IPv4 edited list, got %v", err)
+		}
+		reorderedPlan := ufwPlan{order: [][]ufwRule{v6DenyThenAllow}}
+		if err := v4Run.ufwSafeguard(context.Background(), reorderedPlan, editedState, "198.51.100.2"); err != nil {
+			t.Fatalf("expected IPv6-only deny ignored for IPv4 reordered list, got %v", err)
+		}
+	})
+}
+
+func TestUFWSafeguardMatchesSSHDListenAddress(t *testing.T) {
+	calls := ufwFixture(t, "active")
+	root := filepath.Dir(calls)
+	writeStandInProgram(t, filepath.Join(root, "sshd"), "#!/bin/sh\nprintf 'port 22\nlistenaddress 127.0.0.1:22\nlistenaddress 198.51.100.10:2222\n'\n")
+
+	rule := func(action, target string) ufwRule { return ufwRule{false, action, target} }
+	run := Runtime{ControllerConnection: ControllerConnection{Kind: protocol.ConnectionSSH, SourceAddress: "203.0.113.5", NodeLocalAddress: "198.51.100.10"}}
+
+	// Allowing only loopback sshd's port 22 must NOT satisfy the safeguard for 198.51.100.10:2222.
+	onlyLoopbackPort := ufwState{active: true, incoming: "deny", rules: []ufwRule{rule("allow", "22/tcp")}}
+	if err := run.ufwSafeguard(context.Background(), ufwPlan{}, onlyLoopbackPort, "198.51.100.10"); err == nil || !strings.Contains(err.Error(), "sshd's TCP port 2222") {
+		t.Fatalf("expected refusal naming port 2222, got %v", err)
+	}
+	// Same when inventory is a hostname and SSH's NodeLocalAddress supplies the management IP.
+	if err := run.ufwSafeguard(context.Background(), ufwPlan{}, onlyLoopbackPort, "web01.example.com"); err == nil || !strings.Contains(err.Error(), "sshd's TCP port 2222") {
+		t.Fatalf("expected refusal naming port 2222 via SSH local address, got %v", err)
+	}
+	// Allowing port 2222 satisfies the safeguard.
+	managementPort := ufwState{active: true, incoming: "deny", rules: []ufwRule{rule("allow", "2222/tcp")}}
+	if err := run.ufwSafeguard(context.Background(), ufwPlan{}, managementPort, "198.51.100.10"); err != nil {
+		t.Fatalf("expected port 2222 to satisfy safeguard, got %v", err)
+	}
+
+	t.Run("per-family ports do not satisfy the other family", func(t *testing.T) {
+		writeStandInProgram(t, filepath.Join(root, "sshd"), "#!/bin/sh\nprintf 'listenaddress 0.0.0.0:22\nlistenaddress [::]:2222\n'\n")
+		dualStack := ufwState{
+			active:      true,
+			incoming:    "deny",
+			ipv6Enabled: true,
+			rules:       []ufwRule{rule("allow", "22/tcp")},
+			ipv6Rules:   []ufwRule{rule("allow", "22/tcp")},
+		}
+		// Unknown source with IPv6 enabled: IPv4 port 22 must not satisfy IPv6 port 2222.
+		if err := (Runtime{}).ufwSafeguard(context.Background(), ufwPlan{}, dualStack, ""); err == nil || !strings.Contains(err.Error(), "sshd's TCP port 2222") {
+			t.Fatalf("expected IPv6 port 2222 refusal, got %v", err)
+		}
+		dualStack.rules = append(dualStack.rules, rule("allow", "2222/tcp"))
+		dualStack.ipv6Rules = append(dualStack.ipv6Rules, rule("allow", "2222/tcp"))
+		if err := (Runtime{}).ufwSafeguard(context.Background(), ufwPlan{}, dualStack, ""); err != nil {
+			t.Fatalf("expected both 22 and 2222 to satisfy dual-stack safeguard, got %v", err)
+		}
+	})
+
+	t.Run("loopback-only listeners are refused for unknown or remote management", func(t *testing.T) {
+		writeStandInProgram(t, filepath.Join(root, "sshd"), "#!/bin/sh\nprintf 'listenaddress 127.0.0.1:22\nlistenaddress [::1]:22\n'\n")
+		state := ufwState{active: true, incoming: "deny", rules: []ufwRule{rule("allow", "22/tcp")}}
+		if err := (Runtime{}).ufwSafeguard(context.Background(), ufwPlan{}, state, ""); err == nil || !strings.Contains(err.Error(), "no non-loopback listening port") {
+			t.Fatalf("expected loopback-only refusal for unknown management, got %v", err)
+		}
+		if err := (Runtime{ControllerConnection: ControllerConnection{Kind: protocol.ConnectionSSH, SourceAddress: "203.0.113.5"}}).ufwSafeguard(context.Background(), ufwPlan{}, state, "198.51.100.10"); err == nil || !strings.Contains(err.Error(), "no listening port for 198.51.100.10") {
+			t.Fatalf("expected loopback-only refusal for remote inventory IP, got %v", err)
+		}
+	})
+
+	t.Run("unknown source refuses earlier source-restricted deny or reject before allow", func(t *testing.T) {
+		writeStandInProgram(t, filepath.Join(root, "sshd"), "#!/bin/sh\nprintf 'listenaddress 0.0.0.0:22\nlistenaddress [::]:22\n'\n")
+		for _, action := range []string{"deny", "reject"} {
+			state := ufwState{
+				active:   true,
+				incoming: "deny",
+				rules:    []ufwRule{rule(action, "from 203.0.113.0/24 to any port 22 proto tcp"), rule("allow", "22/tcp")},
+			}
+			if err := (Runtime{}).ufwSafeguard(context.Background(), ufwPlan{}, state, ""); err == nil || !strings.Contains(err.Error(), "may block sshd's TCP port 22 before any rule that would allow SSH") {
+				t.Fatalf("%s: expected refusal on unknown source with preceding source-restricted rule, got %v", action, err)
+			}
+			// Placing the unrestricted allow first is safe even when source is unknown.
+			state.rules = []ufwRule{rule("allow", "22/tcp"), rule(action, "from 203.0.113.0/24 to any port 22 proto tcp")}
+			if err := (Runtime{}).ufwSafeguard(context.Background(), ufwPlan{}, state, ""); err != nil {
+				t.Fatalf("%s: expected allow before source-restricted rule to pass, got %v", action, err)
+			}
+		}
+	})
+
+	t.Run("interface-bound deny refuses when SSH interface is unknown and uses NodeLocalAddress when known", func(t *testing.T) {
+		writeStandInProgram(t, filepath.Join(root, "sshd"), "#!/bin/sh\nprintf 'listenaddress 0.0.0.0:22\nlistenaddress [::]:22\n'\n")
+		state := ufwState{
+			active:   true,
+			incoming: "deny",
+			rules:    []ufwRule{rule("deny", "in on mmxmissing0 to any port 22 proto tcp"), rule("allow", "22/tcp")},
+		}
+		// Inventory hostname with no SSH NodeLocalAddress leaves the SSH interface unknown.
+		unknownInterfaceRun := Runtime{ControllerConnection: ControllerConnection{Kind: protocol.ConnectionSSH, SourceAddress: "203.0.113.5"}}
+		if err := unknownInterfaceRun.ufwSafeguard(context.Background(), ufwPlan{}, state, "web01.example.com"); err == nil || !strings.Contains(err.Error(), "may block sshd's TCP port 22 before any rule that would allow SSH") {
+			t.Fatalf("expected refusal on unknown SSH interface with preceding interface-bound deny, got %v", err)
+		}
+		// When SSH NodeLocalAddress is recorded, MMX checks the interface against it.
+		knownLocalRun := Runtime{ControllerConnection: ControllerConnection{Kind: protocol.ConnectionSSH, SourceAddress: "203.0.113.5", NodeLocalAddress: "198.51.100.10"}}
+		if err := knownLocalRun.ufwSafeguard(context.Background(), ufwPlan{}, state, "web01.example.com"); err != nil {
+			t.Fatalf("expected non-matching interface deny to pass when NodeLocalAddress is known, got %v", err)
+		}
+	})
 }

@@ -355,3 +355,43 @@ func TestDirectoryCleanupAppliesOnlyItsOwnMetadata(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestSourceMembershipInputRespectsContextAndMountPoints(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "conf.d")
+	tree(t, path, "keep.conf", "mounted_extra/nested_file.conf", "source_mount/inside.conf")
+	d := Directory{
+		Path:                         path,
+		Source:                       "files/conf.d",
+		AlsoDeleteEntriesNotInSource: true,
+		Entries: []DirectoryEntry{
+			{Path: ".", Directory: true, Mode: 0755},
+			{Path: "keep.conf", Mode: 0644},
+			{Path: "source_mount", Directory: true, Mode: 0755},
+			{Path: "source_mount/inside.conf", Mode: 0644},
+		},
+	}
+
+	// Context cancellation stops the walk cleanly.
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, err := SourceMembershipInput(canceled, d, false); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+
+	// Unlisted mount points are recorded without descending into them, while
+	// source-owned mount points are still traversed.
+	previous := isMountRoot
+	isMountRoot = func(_ int, name string) (bool, error) {
+		return name == "mounted_extra" || name == "source_mount", nil
+	}
+	t.Cleanup(func() { isMountRoot = previous })
+
+	exists, names, err := SourceMembershipInput(context.Background(), d, false)
+	if err != nil || !exists {
+		t.Fatalf("exists=%v err=%v", exists, err)
+	}
+	want := []string{"keep.conf", "mounted_extra", "source_mount/inside.conf"}
+	if !slices.Equal(names, want) {
+		t.Fatalf("got %v, want %v", names, want)
+	}
+}

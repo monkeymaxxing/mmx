@@ -82,7 +82,7 @@ func loopItemReason(err error) string {
 // scope inspection built for it, and records the file each resolves to. The
 // error for a missing file, or for a value known only during a run, names the
 // field; the caller names the node.
-func registerSources(t Task, scope value.Scope, node string) error {
+func registerSources(t Task, scope value.Scope, decl declarations, node string) error {
 sources:
 	for _, s := range taskSources(&t) {
 		if !s.Dynamic() {
@@ -191,14 +191,14 @@ sources:
 					return t.Sources.Error(s.Field, err)
 				}
 				variant.TemplateText = string(b)
+				if err := checkTemplate(variant.TemplateText, decl); err != nil {
+					return t.Sources.Error(s.Field, fmt.Errorf("%s: %w", name, err))
+				}
 				reads, err := value.TemplateReads(variant.TemplateText)
 				if err != nil {
 					return t.Sources.Error(s.Field, fmt.Errorf("%s: %w", name, err))
 				}
 				for _, read := range reads {
-					if read == "." {
-						continue
-					}
 					if _, err := scope.Get(read); err != nil && !unknown(err) {
 						return t.Sources.Error(s.Field, fmt.Errorf("%s: %w", name, err))
 					}

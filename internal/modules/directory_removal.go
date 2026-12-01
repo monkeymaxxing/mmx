@@ -419,3 +419,119 @@ func DeletionInput(d Directory, applied bool) (exists bool, names []string, err 
 	slices.Sort(names)
 	return true, names, nil
 }
+
+// isMountRoot wraps mountRoot so unit tests can exercise mount-boundary checks
+// without root privileges or real mounts.
+var isMountRoot = mountRoot
+
+// SourceMembershipInput is the recursive non-directory membership of a
+// directory synced with source and also_delete_entries_not_in_source: true.
+// With applied false it walks the live tree without following symlinks and
+// without descending into unlisted mount points; with applied true it projects
+// the non-directory paths in d.Entries so dryrun predicts refreshes on
+// deletions and interrupted runs retain owed actions.
+func SourceMembershipInput(ctx context.Context, d Directory, applied bool) (exists bool, names []string, err error) {
+	if err := ctx.Err(); err != nil {
+		return false, nil, err
+	}
+	if applied {
+		for _, entry := range d.Entries {
+			if !entry.Directory {
+				names = append(names, entry.Path)
+			}
+		}
+		slices.Sort(names)
+		return true, names, nil
+	}
+	info, err := os.Lstat(d.Path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil, nil
+	}
+	if err != nil || !info.IsDir() {
+		return err == nil, nil, err
+	}
+	sourceDirs := map[string]bool{}
+	for _, entry := range d.Entries {
+		if entry.Directory && entry.Path != "." {
+			sourceDirs[entry.Path] = true
+		}
+	}
+	fd, err := unix.Open(d.Path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return true, nil, err
+	}
+	root := os.NewFile(uintptr(fd), d.Path)
+	defer root.Close()
+	rootDevice, err := deviceOf(root)
+	if err != nil {
+		return true, nil, err
+	}
+	var walk func(dir *os.File, device uint64, rel, full string) error
+	walk = func(dir *os.File, device uint64, rel, full string) error {
+		for {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			entries, readErr := dir.Readdirnames(256)
+			for _, entry := range entries {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				childRel := entry
+				if rel != "" {
+					childRel = rel + "/" + entry
+				}
+				childFull := filepath.Join(full, entry)
+				var st unix.Stat_t
+				if err := unix.Fstatat(int(dir.Fd()), entry, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+					return fmt.Errorf("inspect %s: %w", childFull, err)
+				}
+				if uint32(st.Mode)&unix.S_IFMT != unix.S_IFDIR {
+					names = append(names, childRel)
+					continue
+				}
+				mounted, err := isMountRoot(int(dir.Fd()), entry)
+				if err != nil {
+					return fmt.Errorf("inspect %s: %w", childFull, err)
+				}
+				isMount := mounted || uint64(st.Dev) != device
+				if isMount && !sourceDirs[childRel] {
+					// Never descend into an unlisted mount point; copyDirectory's
+					// deletion check will refuse it before mutating anything.
+					names = append(names, childRel)
+					continue
+				}
+				childFD, err := unix.Openat(int(dir.Fd()), entry, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+				if err != nil {
+					return fmt.Errorf("open %s: %w", childFull, err)
+				}
+				child := os.NewFile(uintptr(childFD), childFull)
+				var opened unix.Stat_t
+				statErr := unix.Fstat(childFD, &opened)
+				if statErr == nil && (opened.Dev != st.Dev || opened.Ino != st.Ino) {
+					statErr = fmt.Errorf("path changed during inspection: %s", childFull)
+				}
+				if statErr != nil {
+					child.Close()
+					return statErr
+				}
+				walkErr := walk(child, uint64(opened.Dev), childRel, childFull)
+				child.Close()
+				if walkErr != nil {
+					return walkErr
+				}
+			}
+			if readErr == io.EOF {
+				return nil
+			}
+			if readErr != nil {
+				return fmt.Errorf("read directory %s: %w", full, readErr)
+			}
+		}
+	}
+	if err := walk(root, rootDevice, "", d.Path); err != nil {
+		return true, nil, err
+	}
+	slices.Sort(names)
+	return true, names, nil
+}

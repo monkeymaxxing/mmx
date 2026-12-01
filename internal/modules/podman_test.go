@@ -736,6 +736,11 @@ func TestWaitForPodmanContainerIsHealthy(t *testing.T) {
 	if r := noMutation(t).WaitFor(ctx, w, nil); r.Status != "not_checked" || r.Reason != "the container shop-web is starting (the container is exited)" {
 		t.Fatalf("%+v", r)
 	}
+	// An exited container with stale healthy status must not pass.
+	writeState(t, container, podmanContainerState("exited", `{"Status": "healthy", "Log": []}`, "Health", podmanDeclaredHealthCheck))
+	if r := noMutation(t).WaitFor(ctx, w, nil); r.Status != "not_checked" || r.Reason != "the container shop-web is healthy (the container is exited)" {
+		t.Fatalf("%+v", r)
+	}
 	// A container without a health check ends the wait at once: no answer
 	// would come. Podman 5 prints no health for it, Podman 4 an empty one.
 	for _, state := range []string{podmanContainerState("running", "null", "Health", "null"), podmanContainerState("running", `{"Status": "", "Log": null}`, "Health", "null"),

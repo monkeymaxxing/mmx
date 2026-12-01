@@ -208,7 +208,8 @@ func (run Runtime) UFW(ctx context.Context, u UFW, nodeInventoryAddress string) 
 	for _, ordered := range plan.order {
 		pivot := -1
 		if state.active && state.incoming != "allow" && ufwRuleKind(ordered[0]) == "incoming" {
-			ports, err := sshdPorts(ctx)
+			source, _ := run.ufwSSHSourceAddress(nodeInventoryAddress)
+			ports, err := run.ufwSSHDPorts(ctx, nodeInventoryAddress, source)
 			if err != nil {
 				return failed(err)
 			}
@@ -599,47 +600,102 @@ func (run Runtime) ufwSafeguard(ctx context.Context, p ufwPlan, s ufwState, node
 	if !enabled || incoming == "allow" {
 		return nil
 	}
-	ports, err := sshdPorts(ctx)
+	source, unknownReason := run.ufwSSHSourceAddress(nodeInventoryAddress)
+	listeners, err := sshdListeners(ctx)
 	if err != nil {
 		return err
 	}
-	source, unknownReason := run.ufwSSHSourceAddress(nodeInventoryAddress)
-	example := fmt.Sprintf("{action: allow, port: %d, protocol: tcp}", ports[0])
-	sshFrom := "from the controller machine"
-	fix := ""
-	if source.IsValid() {
-		example = fmt.Sprintf("{action: allow, port: %d, protocol: tcp, from: %s}", ports[0], source)
-		sshFrom = fmt.Sprintf("from %s, the address that the controller machine's connection came from", source)
-	} else {
-		fix = " MMX does not know the address that the controller machine's SSH comes from: " + unknownReason +
-			" Run the command with --connection ssh_only, or use an incoming rule without from."
+	target := run.ufwSSHManagementAddress(nodeInventoryAddress)
+	formatFix := func(port int) (string, string) {
+		example := fmt.Sprintf("{action: allow, port: %d, protocol: tcp}", port)
+		sshFrom := "from the controller machine"
+		fix := ""
+		if source.IsValid() {
+			example = fmt.Sprintf("{action: allow, port: %d, protocol: tcp, from: %s}", port, source)
+			sshFrom = fmt.Sprintf("from %s, the address that the controller machine's connection came from", source)
+		} else {
+			fix = " MMX does not know the address that the controller machine's SSH comes from: " + unknownReason +
+				" Run the command with --connection ssh_only, or use an incoming rule without from."
+		}
+		fix += fmt.Sprintf(" Add an incoming rule such as %s.", example)
+		return sshFrom, fix
 	}
-	fix += fmt.Sprintf(" Add an incoming rule such as %s.", example)
-	mismatch := ""
-	for _, r := range ufwResultingRules(p, s) {
-		for _, port := range ports {
-			blocking := r.action == "deny" || r.action == "reject"
-			if !ufwTCPPort(r.target, port) && !(blocking && ufwEveryTCPPort(r.target)) {
-				continue
-			}
-			if reason := run.ufwSSHRuleMismatch(r, nodeInventoryAddress, port); reason != "" {
-				if mismatch == "" && (r.action == "allow" || r.action == "limit") {
-					mismatch = reason
+	checkOrder := func(rules []ufwRule, ports []int) error {
+		sshFrom, fix := formatFix(ports[0])
+		mismatch := ""
+		for _, r := range rules {
+			for _, port := range ports {
+				blocking := r.action == "deny" || r.action == "reject"
+				if !ufwTCPPort(r.target, port) && !(blocking && ufwEveryTCPPort(r.target)) {
+					continue
 				}
-				continue
-			}
-			if r.action == "allow" || r.action == "limit" {
-				return nil
-			}
-			if r.action == "deny" || r.action == "reject" {
-				return fmt.Errorf("The ufw rule %q blocks sshd's TCP port %d before any rule that would allow SSH %s. ufw applies the first matching rule. Remove the blocking rule or place the SSH allowance before the blocking rule.%s", r.String(), port, sshFrom, fix)
+				reason, unknownSource := run.ufwSSHRuleCheck(r, nodeInventoryAddress, port)
+				if reason != "" {
+					if blocking && unknownSource {
+						return fmt.Errorf("The ufw rule %q may block sshd's TCP port %d before any rule that would allow SSH, because MMX cannot check its source or interface against the controller machine's SSH connection. ufw applies the first matching rule. Remove the blocking rule or place the SSH allowance before the blocking rule.%s", r.String(), port, fix)
+					}
+					if mismatch == "" && (r.action == "allow" || r.action == "limit") {
+						mismatch = reason
+					}
+					continue
+				}
+				if r.action == "allow" || r.action == "limit" {
+					return nil
+				}
+				if blocking {
+					return fmt.Errorf("The ufw rule %q blocks sshd's TCP port %d before any rule that would allow SSH %s. ufw applies the first matching rule. Remove the blocking rule or place the SSH allowance before the blocking rule.%s", r.String(), port, sshFrom, fix)
+				}
 			}
 		}
+		if mismatch != "" {
+			return errors.New(mismatch + fix)
+		}
+		return fmt.Errorf("The ufw change would leave the firewall enabled with default incoming policy %s and no rule allowing or limiting sshd's TCP port %d %s. A rule without a port does not count.%s", incoming, ports[0], sshFrom, fix)
 	}
-	if mismatch != "" {
-		return errors.New(mismatch + fix)
+	switch {
+	case source.IsValid():
+		ports, err := ufwSSHDPortsForFamily(listeners, target, source, source.Is6())
+		if err != nil {
+			return err
+		}
+		return checkOrder(ufwResultingRulesForFamily(p, s, source.Is6()), ports)
+	case target.IsValid():
+		ports, err := ufwSSHDPortsForFamily(listeners, target, source, target.Is6())
+		if err != nil {
+			return err
+		}
+		return checkOrder(ufwResultingRulesForFamily(p, s, target.Is6()), ports)
+	case s.ipv6Enabled:
+		v4Ports, v4Err := ufwSSHDPortsForFamily(listeners, target, source, false)
+		v6Ports, v6Err := ufwSSHDPortsForFamily(listeners, target, source, true)
+		if len(v4Ports) == 0 && len(v6Ports) == 0 {
+			if v4Err != nil {
+				return v4Err
+			}
+			return v6Err
+		}
+		if len(v4Ports) > 0 {
+			if err := checkOrder(ufwResultingRulesForFamily(p, s, false), v4Ports); err != nil {
+				return err
+			}
+		}
+		if len(v6Ports) > 0 {
+			if err := checkOrder(ufwResultingRulesForFamily(p, s, true), v6Ports); err != nil {
+				return err
+			}
+		}
+		return nil
+	default:
+		v4Ports, v4Err := ufwSSHDPortsForFamily(listeners, target, source, false)
+		if len(v4Ports) > 0 {
+			return checkOrder(ufwResultingRulesForFamily(p, s, false), v4Ports)
+		}
+		v6Ports, _ := ufwSSHDPortsForFamily(listeners, target, source, true)
+		if len(v6Ports) > 0 {
+			return checkOrder(ufwResultingRulesForFamily(p, s, true), v6Ports)
+		}
+		return v4Err
 	}
-	return fmt.Errorf("The ufw change would leave the firewall enabled with default incoming policy %s and no rule allowing or limiting sshd's TCP port %d %s. A rule without a port does not count.%s", incoming, ports[0], sshFrom, fix)
 }
 
 // ufwSSHSourceAddress trusts HTTPS's source only when HTTPS arrived at the
@@ -676,7 +732,40 @@ func (run Runtime) ufwSSHSourceAddress(nodeInventoryAddress string) (netip.Addr,
 // ufwSSHRuleMismatch is shared by the safeguard and the SSH allowance kept
 // installed while reordering. The port and rule kind are checked by callers.
 func (run Runtime) ufwSSHRuleMismatch(rule ufwRule, nodeInventoryAddress string, port int) string {
+	reason, _ := run.ufwSSHRuleCheck(rule, nodeInventoryAddress, port)
+	return reason
+}
+
+// ufwSSHRuleCheck checks a rule's interface and source constraints against the
+// controller connection. unknownSource is true when the rule names an
+// interface or source that cannot be checked against the controller's SSH
+// connection.
+func (run Runtime) ufwSSHRuleCheck(rule ufwRule, nodeInventoryAddress string, port int) (reason string, unknownSource bool) {
 	fields := strings.Fields(rule.target)
+	if len(fields) >= 3 && fields[0] == "in" && fields[1] == "on" {
+		name := fields[2]
+		nodeAddress := run.ufwSSHManagementAddress(nodeInventoryAddress)
+		if !nodeAddress.IsValid() {
+			if nodeInventoryAddress == "" {
+				return fmt.Sprintf("The ufw rule %q allows sshd's TCP port %d only on %s. MMX cannot tell which interface SSH arrives on because the node's inventory address was not recorded.", rule.String(), port, name), true
+			}
+			return fmt.Sprintf("The ufw rule %q allows sshd's TCP port %d only on %s. MMX cannot tell which interface SSH arrives on because the node's inventory address %q is a host name.", rule.String(), port, name, nodeInventoryAddress), true
+		}
+		matchedInterface := false
+		if networkInterface, err := net.InterfaceByName(name); err == nil {
+			if addresses, err := networkInterface.Addrs(); err == nil {
+				for _, address := range addresses {
+					if prefix, err := netip.ParsePrefix(address.String()); err == nil && prefix.Addr().Unmap() == nodeAddress.Unmap() {
+						matchedInterface = true
+						break
+					}
+				}
+			}
+		}
+		if !matchedInterface {
+			return fmt.Sprintf("The ufw rule %q allows sshd's TCP port %d only on %s, which does not hold %s, the node's SSH address.", rule.String(), port, name, nodeAddress), false
+		}
+	}
 	for i, field := range fields {
 		if field == "from" && i+1 < len(fields) {
 			source := fields[i+1]
@@ -690,36 +779,18 @@ func (run Runtime) ufwSSHRuleMismatch(rule ufwRule, nodeInventoryAddress string,
 				} else {
 					admitted = source == "any"
 				}
+			} else {
+				admitted = source == "any"
 			}
 			if !admitted {
 				if !controller.IsValid() {
-					return fmt.Sprintf("The ufw rule %q names a source for sshd's TCP port %d, but MMX cannot check that source against the controller machine's SSH connection.", rule.String(), port)
+					return fmt.Sprintf("The ufw rule %q names a source for sshd's TCP port %d, but MMX cannot check that source against the controller machine's SSH connection.", rule.String(), port), true
 				}
-				return fmt.Sprintf("The ufw rule %q allows sshd's TCP port %d only from addresses that do not include %s, the address that the controller machine's connection came from.", rule.String(), port, controller)
+				return fmt.Sprintf("The ufw rule %q allows sshd's TCP port %d only from addresses that do not include %s, the address that the controller machine's connection came from.", rule.String(), port, controller), false
 			}
 		}
 	}
-	if len(fields) >= 3 && fields[0] == "in" && fields[1] == "on" {
-		name := fields[2]
-		nodeAddress, err := netip.ParseAddr(nodeInventoryAddress)
-		if err != nil {
-			if nodeInventoryAddress == "" {
-				return fmt.Sprintf("The ufw rule %q allows sshd's TCP port %d only on %s. MMX cannot tell which interface SSH arrives on because the node's inventory address was not recorded.", rule.String(), port, name)
-			}
-			return fmt.Sprintf("The ufw rule %q allows sshd's TCP port %d only on %s. MMX cannot tell which interface SSH arrives on because the node's inventory address %q is a host name.", rule.String(), port, name, nodeInventoryAddress)
-		}
-		if networkInterface, err := net.InterfaceByName(name); err == nil {
-			if addresses, err := networkInterface.Addrs(); err == nil {
-				for _, address := range addresses {
-					if prefix, err := netip.ParsePrefix(address.String()); err == nil && prefix.Addr().Unmap() == nodeAddress.Unmap() {
-						return ""
-					}
-				}
-			}
-		}
-		return fmt.Sprintf("The ufw rule %q allows sshd's TCP port %d only on %s, which does not hold %s, the node's inventory address.", rule.String(), port, name, nodeInventoryAddress)
-	}
-	return ""
+	return "", false
 }
 
 func ufwRuleKind(rule ufwRule) string {
@@ -751,16 +822,22 @@ func ufwRulesAfterEdits(p ufwPlan, s ufwState) []ufwRule {
 	return rules
 }
 
-// ufwResultingRules gives the incoming rules in their final order, including
-// the order requested by a task that owns the incoming list.
-func ufwResultingRules(p ufwPlan, s ufwState) []ufwRule {
+// ufwResultingRulesForFamily gives the incoming rules in their final order for
+// one address family, including the order requested by a task that owns the
+// incoming list.
+func ufwResultingRulesForFamily(p ufwPlan, s ufwState, ipv6 bool) []ufwRule {
 	for _, ordered := range p.order {
 		if len(ordered) > 0 && ufwRuleKind(ordered[0]) == "incoming" {
-			return ordered
+			return ufwRulesForFamily(ordered, ipv6)
 		}
 	}
+	base := s.rules
+	if ipv6 && s.ipv6Enabled {
+		base = s.ipv6Rules
+	}
+	after := ufwRulesForFamily(ufwRulesAfterEdits(p, ufwState{rules: base}), ipv6)
 	var rules []ufwRule
-	for _, rule := range ufwRulesAfterEdits(p, s) {
+	for _, rule := range after {
 		if ufwRuleKind(rule) == "incoming" {
 			rules = append(rules, rule)
 		}
@@ -797,26 +874,148 @@ func SSHDSettings(ctx context.Context, program string, arguments ...string) (str
 	return r.Stdout, nil
 }
 
-// sshdPorts are the TCP ports sshd listens on.
-func sshdPorts(ctx context.Context) ([]int, error) {
+type sshdListener struct {
+	address netip.Addr
+	port    int
+}
+
+// sshdListeners reads every listenaddress (IP, port) pair sshd -T reports.
+func sshdListeners(ctx context.Context) ([]sshdListener, error) {
 	settings, err := SSHDSettings(ctx, "sshd")
 	if err != nil {
 		return nil, fmt.Errorf("read sshd's ports: %w", err)
 	}
-	var ports []int
+	var listeners []sshdListener
 	for _, line := range strings.Split(settings, "\n") {
-		if address, ok := strings.CutPrefix(line, "listenaddress "); ok {
-			if _, port, err := net.SplitHostPort(address); err == nil {
-				if n, err := strconv.Atoi(port); err == nil {
-					ports = append(ports, n)
-				}
-			}
+		address, ok := strings.CutPrefix(line, "listenaddress ")
+		if !ok {
+			continue
 		}
+		host, portText, err := net.SplitHostPort(strings.TrimSpace(address))
+		if err != nil {
+			continue
+		}
+		port, err := strconv.Atoi(portText)
+		if err != nil {
+			continue
+		}
+		ip, err := netip.ParseAddr(host)
+		if err != nil {
+			continue
+		}
+		listeners = append(listeners, sshdListener{address: ip.Unmap().WithZone(""), port: port})
 	}
-	if len(ports) == 0 {
+	if len(listeners) == 0 {
 		return nil, fmt.Errorf("sshd -T reports no listening port")
 	}
-	return ports, nil
+	return listeners, nil
+}
+
+func uniqueListenerPorts(listeners []sshdListener) []int {
+	var ports []int
+	for _, l := range listeners {
+		if !slices.Contains(ports, l.port) {
+			ports = append(ports, l.port)
+		}
+	}
+	return ports
+}
+
+// sshdPorts are the TCP ports sshd listens on.
+func sshdPorts(ctx context.Context) ([]int, error) {
+	listeners, err := sshdListeners(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return uniqueListenerPorts(listeners), nil
+}
+
+// ufwSSHManagementAddress returns the node's SSH management IP when known.
+func (run Runtime) ufwSSHManagementAddress(nodeInventoryAddress string) netip.Addr {
+	if run.ControllerConnection.Kind == protocol.ConnectionSSH {
+		if local, err := netip.ParseAddr(run.ControllerConnection.NodeLocalAddress); err == nil {
+			return local.Unmap().WithZone("")
+		}
+	}
+	if inv, err := netip.ParseAddr(nodeInventoryAddress); err == nil {
+		return inv.Unmap().WithZone("")
+	}
+	return netip.Addr{}
+}
+
+// ufwSSHDPortsForFamily returns sshd's TCP ports that serve one IP family for
+// the node's SSH management address (or wildcards 0.0.0.0 / :: of that family).
+// Loopback-only listeners never satisfy a remote or unknown management address.
+func ufwSSHDPortsForFamily(listeners []sshdListener, target, source netip.Addr, ipv6 bool) ([]int, error) {
+	var matched []sshdListener
+	switch {
+	case target.IsValid():
+		for _, l := range listeners {
+			if l.address.Is6() != ipv6 {
+				continue
+			}
+			if l.address == target || (l.address.IsUnspecified() && l.address.Is6() == target.Is6()) {
+				matched = append(matched, l)
+			}
+		}
+		if len(matched) == 0 {
+			return nil, fmt.Errorf("sshd -T reports no listening port for %s", target)
+		}
+	case source.IsValid():
+		for _, l := range listeners {
+			if l.address.Is6() != ipv6 || l.address.Is6() != source.Is6() {
+				continue
+			}
+			if !source.IsLoopback() && l.address.IsLoopback() {
+				continue
+			}
+			matched = append(matched, l)
+		}
+		if len(matched) == 0 {
+			return nil, fmt.Errorf("sshd -T reports no listening port reachable from %s", source)
+		}
+	default:
+		for _, l := range listeners {
+			if l.address.Is6() != ipv6 || l.address.IsLoopback() {
+				continue
+			}
+			matched = append(matched, l)
+		}
+		if len(matched) == 0 {
+			return nil, fmt.Errorf("sshd -T reports no non-loopback listening port")
+		}
+	}
+	return uniqueListenerPorts(matched), nil
+}
+
+// ufwSSHDPorts returns sshd's TCP ports that serve the node's SSH management
+// address (or wildcards 0.0.0.0 / :: of that family), so a loopback-only
+// listener on another port cannot satisfy the SSH safeguard or reordering pivot.
+func (run Runtime) ufwSSHDPorts(ctx context.Context, nodeInventoryAddress string, source netip.Addr) ([]int, error) {
+	listeners, err := sshdListeners(ctx)
+	if err != nil {
+		return nil, err
+	}
+	target := run.ufwSSHManagementAddress(nodeInventoryAddress)
+	switch {
+	case source.IsValid():
+		return ufwSSHDPortsForFamily(listeners, target, source, source.Is6())
+	case target.IsValid():
+		return ufwSSHDPortsForFamily(listeners, target, source, target.Is6())
+	default:
+		v4, v4Err := ufwSSHDPortsForFamily(listeners, target, source, false)
+		v6, _ := ufwSSHDPortsForFamily(listeners, target, source, true)
+		var all []int
+		for _, port := range append(v4, v6...) {
+			if !slices.Contains(all, port) {
+				all = append(all, port)
+			}
+		}
+		if len(all) == 0 {
+			return nil, v4Err
+		}
+		return all, nil
+	}
 }
 
 // ufwEveryTCPPort reports whether an incoming rule target names no port and

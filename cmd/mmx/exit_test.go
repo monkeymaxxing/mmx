@@ -48,6 +48,32 @@ func TestRunExitCodes(t *testing.T) {
 	if runExitCode(r) != 3 {
 		t.Fatal("lost incomplete controller loop result")
 	}
+	for _, tc := range []struct {
+		name   string
+		result protocol.Result
+		want   int
+	}{
+		{"unchanged controller file", protocol.Result{Status: "succeeded", Change: "unchanged"}, 0},
+		{"would_change controller file", protocol.Result{Status: "succeeded", Change: "would_change"}, 2},
+		{"not_checked controller file", protocol.Result{Status: "not_checked", Change: "unknown"}, 3},
+		{"failed controller file", protocol.Result{Status: "failed", Change: "unchanged"}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := &controller.Run{
+				Status: "succeeded",
+				Dryrun: true,
+				Entries: []controller.Entry{{
+					Response: protocol.Response{Status: "succeeded", Results: []protocol.Result{{Status: "succeeded", Change: "unchanged"}}},
+				}},
+				Selections: map[string]*controller.Selection{
+					"collect": {ControllerMachineFiles: []controller.ControllerMachineFile{{Path: "summary.txt", Result: tc.result}}},
+				},
+			}
+			if got := runExitCode(run); got != tc.want {
+				t.Fatalf("got %d, want %d", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestUsageConfigurationAndCanceledPreparationCodes(t *testing.T) {

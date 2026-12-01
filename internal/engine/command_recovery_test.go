@@ -663,3 +663,78 @@ esac
 		t.Fatal(err)
 	}
 }
+
+// Deleting an extra entry from a synced directory with
+// also_delete_entries_not_in_source triggers a tracked command in dryrun,
+// recovery, and real runs, and reruns unchanged afterwards.
+func TestSyncedDirectoryDeletionRefreshesTrackedCommand(t *testing.T) {
+	f := newCommandFixture(t)
+	confDir := filepath.Join(f.dir, "conf.d")
+	keepRef := fileAsset(t, []byte("keep\n"))
+	oldRef := fileAsset(t, []byte("old\n"))
+	makeTask := func(entries []modules.DirectoryEntry, validate []config.Task) config.Task {
+		return config.Task{TaskBlock: &config.TaskBlock{
+			ID: "sync_conf",
+			Changes: []config.Task{{Module: "directory", ModuleInputs: &modules.Directory{
+				Path:                         confDir,
+				Source:                       "files/conf.d",
+				AlsoDeleteEntriesNotInSource: true,
+				Entries:                      entries,
+			}}},
+			Validate: validate,
+			Activate: []config.Task{{ID: "rebuild_conf", Module: "shell", ModuleInputs: &modules.Shell{
+				Script:                       "echo ran >> " + f.count,
+				OnlyWhenTrackedInputsChanged: true,
+			}}},
+		}}
+	}
+	both := []modules.DirectoryEntry{
+		{Path: ".", Directory: true, Mode: 0755},
+		{Path: "keep.conf", Mode: 0644, Asset: keepRef},
+		{Path: "sub", Directory: true, Mode: 0755},
+		{Path: "sub/old.conf", Mode: 0644, Asset: oldRef},
+	}
+	onlyKeep := []modules.DirectoryEntry{
+		{Path: ".", Directory: true, Mode: 0755},
+		{Path: "keep.conf", Mode: 0644, Asset: keepRef},
+	}
+
+	// Initial sync runs the command once.
+	requireStatus(t, f.e.Run(context.Background(), job(makeTask(both, nil))), "succeeded")
+	if got := f.runs(t); got != 1 {
+		t.Fatalf("after initial sync: ran %d times, want 1", got)
+	}
+
+	// Dryrun with sub/old.conf removed predicts that the command would run.
+	preview := job(makeTask(onlyKeep, nil))
+	preview.Dryrun = true
+	pr := f.e.Run(context.Background(), preview)
+	requireStatus(t, pr, "succeeded")
+	if pr.Change != "would_change" || pr.Results[1].Task != "sync_conf/activate/rebuild_conf" || pr.Results[1].Change != "would_change" {
+		t.Fatalf("dryrun did not predict command refresh: %+v", pr)
+	}
+	if got := f.runs(t); got != 1 {
+		t.Fatalf("dryrun ran command: %d", got)
+	}
+
+	// Interrupted run: changes deletes sub/old.conf, then validate fails before activate.
+	requireStatus(t, f.e.Run(context.Background(), job(makeTask(onlyKeep, []config.Task{{Module: "shell", ModuleInputs: &modules.Shell{Script: "exit 1"}}}))), "failed")
+	if got := f.runs(t); got != 1 {
+		t.Fatalf("failed validate still ran command: %d", got)
+	}
+	if _, err := os.Lstat(filepath.Join(confDir, "sub", "old.conf")); !os.IsNotExist(err) {
+		t.Fatalf("expected sub/old.conf deleted, got %v", err)
+	}
+
+	// Recovery run still owes the command and runs it once.
+	requireStatus(t, f.e.Run(context.Background(), job(makeTask(onlyKeep, nil))), "succeeded")
+	if got := f.runs(t); got != 2 {
+		t.Fatalf("after deletion recovery: ran %d times, want 2", got)
+	}
+
+	// Unchanged rerun does not run the command again.
+	requireStatus(t, f.e.Run(context.Background(), job(makeTask(onlyKeep, nil))), "succeeded")
+	if got := f.runs(t); got != 2 {
+		t.Fatalf("after unchanged rerun: ran %d times, want 2", got)
+	}
+}

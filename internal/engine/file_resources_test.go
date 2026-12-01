@@ -16,7 +16,7 @@ import (
 )
 
 func TestSourceRemovalAndLinkActivationRecovery(t *testing.T) {
-	for _, kind := range []string{"source", "download", "remove", "link", "delete-unlisted", "delete-directory", "create-missing-directory"} {
+	for _, kind := range []string{"source", "download", "remove", "link", "delete-unlisted", "delete-directory", "create-missing-directory", "source-delete-extra"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newServiceFixture(t)
 			var initial, next config.Task
@@ -74,6 +74,35 @@ func TestSourceRemovalAndLinkActivationRecovery(t *testing.T) {
 				releases := filepath.Join(f.dir, "releases")
 				initial = config.Task{Module: "directory", ModuleInputs: &modules.Directory{Path: releases, State: "absent"}}
 				next = config.Task{Module: "directory", ModuleInputs: &modules.Directory{Path: releases, DeleteEverythingInsideExcept: []string{"2.0"}}}
+			case "source-delete-extra":
+				// Removing a file from a synced directory with
+				// also_delete_entries_not_in_source refreshes the service,
+				// predicts the refresh in dryrun, and retains it after a
+				// validate failure.
+				confDir := filepath.Join(f.dir, "conf.d")
+				if err := os.MkdirAll(filepath.Join(confDir, "sub"), 0755); err != nil {
+					t.Fatal(err)
+				}
+				put(t, filepath.Join(confDir, "keep.conf"), "keep\n")
+				put(t, filepath.Join(confDir, "sub", "old.conf"), "old\n")
+				keepRef := fileAsset(t, []byte("keep\n"))
+				oldRef := fileAsset(t, []byte("old\n"))
+				initial = config.Task{Module: "directory", ModuleInputs: &modules.Directory{
+					Path: confDir, Source: "files/conf.d", AlsoDeleteEntriesNotInSource: true,
+					Entries: []modules.DirectoryEntry{
+						{Path: ".", Directory: true, Mode: 0755},
+						{Path: "keep.conf", Mode: 0644, Asset: keepRef},
+						{Path: "sub", Directory: true, Mode: 0755},
+						{Path: "sub/old.conf", Mode: 0644, Asset: oldRef},
+					},
+				}}
+				next = config.Task{Module: "directory", ModuleInputs: &modules.Directory{
+					Path: confDir, Source: "files/conf.d", AlsoDeleteEntriesNotInSource: true,
+					Entries: []modules.DirectoryEntry{
+						{Path: ".", Directory: true, Mode: 0755},
+						{Path: "keep.conf", Mode: 0644, Asset: keepRef},
+					},
+				}}
 			}
 			op := f.op("A")
 			op.TaskBlock.Changes = []config.Task{initial}

@@ -870,6 +870,92 @@ func (c *Connection) Status(ctx context.Context, id string) (protocol.Response, 
 	return c.inspect(ctx, "GET", "status", id)
 }
 
+// callPreservingHTTPS sends one request over verified HTTPS without
+// permanently abandoning c.direct on a transient reboot-time reachability drop.
+// Identity, authentication, authorization, and HTTP errors remain final.
+// If verified SSH answers with a non-rebooting response while HTTPS remains
+// unreachable, it switches cleanly to SSH; if SSH is also unreachable or
+// reports rebooting, c.direct is preserved for later polls.
+func (c *Connection) callPreservingHTTPS(ctx context.Context, id string, https func(*endpoint.Client, *protocol.Response) error, ssh func(*sshSession, *protocol.Response) error) (protocol.Response, error) {
+	var result protocol.Response
+	err := https(c.direct, &result)
+	if err == nil || !endpoint.ReachabilityFailure(err) || ctx.Err() != nil {
+		return result, checkJobID(result, id, err)
+	}
+	httpsErr := err
+	if c.fallback == nil {
+		return protocol.Response{}, httpsErr
+	}
+	native, fbErr := c.fallback(ctx)
+	if fbErr != nil {
+		return protocol.Response{}, fbErr
+	}
+	var sshResult protocol.Response
+	if sshErr := ssh(native, &sshResult); sshErr != nil {
+		native.Close()
+		return protocol.Response{}, sshErr
+	}
+	if err := checkJobID(sshResult, id, nil); err != nil {
+		native.Close()
+		return protocol.Response{}, err
+	}
+	if sshResult.Status == "rebooting" {
+		// The node has not left its old boot yet; keep verified HTTPS so it
+		// can be used again once the node boots back up.
+		native.Close()
+		return sshResult, nil
+	}
+	// The node answered over SSH in a new state; retry HTTPS once in case the
+	// HTTPS API finished starting right after sshd.
+	var retryResult protocol.Response
+	if retryErr := https(c.direct, &retryResult); retryErr == nil {
+		native.Close()
+		return retryResult, checkJobID(retryResult, id, nil)
+	} else if !endpoint.ReachabilityFailure(retryErr) {
+		native.Close()
+		return retryResult, retryErr
+	} else {
+		httpsErr = retryErr
+	}
+	c.lostHTTPS = httpsErr
+	c.direct.Close()
+	c.direct = nil
+	c.native = native
+	c.Transport, c.FallbackReason = "ssh", c.native.checkHTTPS(ctx).fallbackReason(c.httpsURL, c.lostHTTPS)
+	return sshResult, nil
+}
+
+// StatusDuringReboot polls a rebooting job's status without permanently
+// abandoning verified HTTPS on transient reboot-time reachability failures.
+func (c *Connection) StatusDuringReboot(ctx context.Context, id string) (protocol.Response, error) {
+	if c.direct == nil {
+		return c.Status(ctx, id)
+	}
+	return c.callPreservingHTTPS(ctx, id, func(d *endpoint.Client, out *protocol.Response) error {
+		return d.Call(ctx, "GET", "/v1/status/"+id, nil, out)
+	}, func(s *sshSession, out *protocol.Response) error {
+		return s.runner(ctx, "status "+quote(id), nil, out)
+	})
+}
+
+// ProgressDuringReboot polls progress for a fleet stage that ends in a reboot
+// without permanently abandoning verified HTTPS if the node starts rebooting
+// mid-request.
+func (c *Connection) ProgressDuringReboot(ctx context.Context, request protocol.ProgressRequest) (protocol.Response, error) {
+	if c.direct == nil {
+		return c.Progress(ctx, request)
+	}
+	body, err := json.Marshal(request)
+	if err != nil {
+		return protocol.Response{}, err
+	}
+	return c.callPreservingHTTPS(ctx, request.ID, func(d *endpoint.Client, out *protocol.Response) error {
+		return d.Call(ctx, "POST", "/v1/"+protocol.RequestProgress, body, out)
+	}, func(s *sshSession, out *protocol.Response) error {
+		return s.runner(ctx, protocol.RequestProgress, bytes.NewReader(body), out)
+	})
+}
+
 // Progress waits on the node for a running job to move past what request holds.
 func (c *Connection) Progress(ctx context.Context, request protocol.ProgressRequest) (protocol.Response, error) {
 	var result protocol.Response

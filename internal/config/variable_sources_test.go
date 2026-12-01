@@ -355,3 +355,65 @@ node_tasks:
 		}
 	}
 }
+
+// Dynamic templates enforce the same reference rules as static templates:
+// refusing whole-scope reads, unfixed .secrets reads, secret selectors, and
+// role reads of .inventory or undeclared names.
+func TestDynamicTemplateEnforcesCheckTemplateRules(t *testing.T) {
+	cases := []struct {
+		name     string
+		tasks    string
+		role     string
+		template string
+		want     string
+	}{
+		{
+			name:     "whole scope",
+			tasks:    `  - file: {permissions_mode: '0644', path: /etc/app.conf, template: "haproxy/{{ .vars.site }}.cfg.tmpl"}` + "\n",
+			template: "{{ . }}\n",
+			want:     "template reads the whole value scope",
+		},
+		{
+			name:     "bare secrets root",
+			tasks:    `  - file: {permissions_mode: '0644', path: /etc/app.conf, template: "haproxy/{{ .vars.site }}.cfg.tmpl"}` + "\n",
+			template: "{{ .secrets }}\n",
+			want:     "secret references must name a fixed secret",
+		},
+		{
+			name:     "secret selector",
+			tasks:    `  - file: {permissions_mode: '0644', path: /etc/app.conf, template: "haproxy/{{ .vars.site }}.cfg.tmpl"}` + "\n",
+			template: "{{ index .vars .secrets.which }}\n",
+			want:     "cannot select another value",
+		},
+		{
+			name:     "role reads inventory",
+			tasks:    "  - role: dynrole\n    inputs: {flavor: small}\n",
+			role:     "inputs: {flavor: {type: string, required: true}}\nnode_tasks:\n- file: {permissions_mode: '0644', path: /etc/app.conf, template: 'tmpl/{{ .inputs.flavor }}.tmpl'}\n",
+			template: "{{ .inventory.nodes }}\n",
+			want:     "unknown reference root .inventory",
+		},
+		{
+			name:     "role secret input selector",
+			tasks:    "  - role: dynrole\n    inputs: {flavor: small, key: '{{ .secrets.my_key }}', table: {a: 1}}\n",
+			role:     "inputs: {flavor: {type: string, required: true}, key: {type: string, secret: true, required: true}, table: {type: mapping, required: true}}\nnode_tasks:\n- file: {permissions_mode: '0644', path: /etc/app.conf, template: 'tmpl/{{ .inputs.flavor }}.tmpl'}\n",
+			template: "{{ index .inputs.table .inputs.key }}\n",
+			want:     "declared secret: true, and a secret cannot select another value",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := variableProject(t, tc.tasks)
+			dir := filepath.Dir(path)
+			if tc.role != "" {
+				write(t, filepath.Join(dir, "roles/dynrole/main.yml"), tc.role)
+				write(t, filepath.Join(dir, "roles/dynrole/tmpl/small.tmpl"), tc.template)
+			} else {
+				write(t, filepath.Join(dir, "haproxy/frankfurt.cfg.tmpl"), tc.template)
+			}
+			_, _, err := Load(path, "example", "", nil)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want error containing %q, got %v", tc.want, err)
+			}
+		})
+	}
+}

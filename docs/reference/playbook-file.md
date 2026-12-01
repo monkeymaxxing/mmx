@@ -834,7 +834,8 @@ These settings take such a reference:
 - `random_delay` and `stop_a_run_after` of `systemd_scheduled_job`;
 - `restore_unless_controller_confirms_within` of `netplan_file`,
   `systemd_networkd_file`, `ifupdown_interfaces_file`,
-  `networkmanager_connection_file`, and `wireguard_interface`.
+  `networkmanager_connection_file`, `wireguard_interface`, and
+  `firewalld_zone_membership`.
 
 Rules:
 

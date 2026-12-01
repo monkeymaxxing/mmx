@@ -92,7 +92,7 @@ func podmanHealthObservation(ctx context.Context, w WaitFor) protocol.Result {
 	case declared == nil || len(declared.Test) == 0 || declared.Test[0] == "NONE":
 		r.Reason = fmt.Sprintf("the container %s declares no health check, so Podman never reports it healthy; declare one with HealthCmd= in its Quadlet file, or wait for a port or a url instead", name+of)
 		r.FailureKind = "missing_prerequisite"
-	case health != nil && health.Status == "healthy":
+	case container.State.Status == "running" && health != nil && health.Status == "healthy":
 		r.Status, r.Reason = "succeeded", "the container "+name+of+" is healthy"
 	default:
 		r.Reason = "the container " + podmanHealthStatus(name+of, container, health)

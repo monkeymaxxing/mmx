@@ -783,6 +783,25 @@ func (d *Download) ModuleInputs() (Inputs, error) {
 	return &f, nil
 }
 
+// WrittenArguments lists file's authored inputs, plus the authored download
+// fields that Download.ModuleInputs stores on File with yaml:"-".
+func (f *File) WrittenArguments() []WrittenArgument {
+	written := WrittenArguments(f)
+	if f.URL != "" {
+		written = append(written, WrittenArgument{Field: "url", Value: f.URL})
+	}
+	if f.SHA256 != "" {
+		written = append(written, WrittenArgument{Field: "sha256", Value: f.SHA256})
+	}
+	if f.DangerouslySkipChecksum {
+		written = append(written, WrittenArgument{Field: "dangerously_skip_checksum", Value: true})
+	}
+	if f.Decompress != "" {
+		written = append(written, WrittenArgument{Field: "decompress", Value: f.Decompress})
+	}
+	return written
+}
+
 // notARegularFile is the error for a path that file does not manage, with
 // the module that does: a package often installs a link where a file is
 // expected, such as nginx's sites-enabled/default.

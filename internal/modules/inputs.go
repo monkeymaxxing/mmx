@@ -485,29 +485,44 @@ type WrittenArgument struct {
 	Value any
 }
 
-// WrittenArguments lists the inputs a module's input value holds, by their
-// names, leaving out empty values, mappings, and nested definitions, and the
-// fields named in skip.
+// WrittenArguments lists the authored YAML inputs a module's input value holds,
+// by their names, recursing into nested YAML structs and leaving out empty
+// values, mappings, non-YAML internal fields, and the fields named in skip.
 func WrittenArguments(inputs any, skip ...string) []WrittenArgument {
-	v := reflect.ValueOf(inputs)
+	return writtenArguments(reflect.ValueOf(inputs), "", skip)
+}
+
+func writtenArguments(v reflect.Value, prefix string, skip []string) []WrittenArgument {
 	for v.Kind() == reflect.Pointer {
+		if v.IsNil() {
+			return nil
+		}
 		v = v.Elem()
 	}
 	var out []WrittenArgument
 	for i := 0; i < v.NumField(); i++ {
 		f := v.Type().Field(i)
+		yamlName := strings.Split(f.Tag.Get("yaml"), ",")[0]
 		name := strings.Split(f.Tag.Get("json"), ",")[0]
 		raw := v.Field(i)
-		if name == "" || name == "-" || slices.Contains(skip, name) || raw.IsZero() {
+		if yamlName == "" || yamlName == "-" || name == "" || name == "-" || slices.Contains(skip, name) || raw.IsZero() {
 			continue
+		}
+		field := name
+		if prefix != "" {
+			field = prefix + "." + name
 		}
 		if raw.Kind() == reflect.Pointer {
 			raw = raw.Elem()
 		}
-		if raw.Kind() == reflect.Struct || raw.Kind() == reflect.Map {
+		if raw.Kind() == reflect.Map {
 			continue
 		}
-		out = append(out, WrittenArgument{Field: name, Value: raw.Interface()})
+		if raw.Kind() == reflect.Struct {
+			out = append(out, writtenArguments(raw, field, nil)...)
+			continue
+		}
+		out = append(out, WrittenArgument{Field: field, Value: raw.Interface()})
 	}
 	return out
 }

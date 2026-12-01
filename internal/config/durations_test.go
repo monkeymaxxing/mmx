@@ -35,6 +35,7 @@ func TestADurationReadsEachNodesVar(t *testing.T) {
           changes:
             - wait_for: {path_exists: /ready, wait_at_most: '{{ .vars.wait }}'}
       - systemd_scheduled_job: {name: backup, script: run, cron_schedule: '30 4 * * *', run_as_user_account: root, random_delay: '{{ .vars.wait }}', stop_a_run_after: '{{ .vars.limit }}'}
+      - firewalld_zone_membership: {zone: public, interfaces: [eth0], interfaces_not_listed: keep, restore_unless_controller_confirms_within: '{{ .vars.wait }}'}
       - reboot: {wait_at_most: '{{ .vars.reboot_wait }}'}
 `, "limit: 2m, pause: 5s, wait: 1m, reboot_wait: 30s", "limit: 1h, pause: 0s, wait: 3m, reboot_wait: 10m")
 	p, inv, err := Load(path, "example", "", nil)
@@ -42,18 +43,18 @@ func TestADurationReadsEachNodesVar(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks := p.FleetStages[0].NodeTasks
-	for node, want := range map[string][6]string{"web1": {"2m", "5s", "1m", "1m", "2m", "30s"}, "web2": {"1h", "0s", "3m", "3m", "1h", "10m"}} {
+	for node, want := range map[string][7]string{"web1": {"2m", "5s", "1m", "1m", "2m", "1m", "30s"}, "web2": {"1h", "0s", "3m", "3m", "1h", "3m", "10m"}} {
 		resolved, err := ResolveDurations(tasks, DurationScope(p, inv, node))
 		if err != nil {
 			t.Fatal(node, err)
 		}
 		shell, job := resolved[0], InputsOf[modules.SystemdScheduledJob](resolved[2])
-		got := [6]string{*shell.TimeLimit, shell.Retry.PauseBetweenTries, InputsOf[modules.WaitFor](resolved[1].TaskBlock.Changes[0]).WaitAtMost, job.RandomDelay, job.StopARunAfter, InputsOf[modules.Reboot](resolved[3]).WaitAtMost}
+		got := [7]string{*shell.TimeLimit, shell.Retry.PauseBetweenTries, InputsOf[modules.WaitFor](resolved[1].TaskBlock.Changes[0]).WaitAtMost, job.RandomDelay, job.StopARunAfter, InputsOf[modules.FirewalldZoneMembership](resolved[3]).RestoreUnlessControllerConfirmsWithin, InputsOf[modules.Reboot](resolved[4]).WaitAtMost}
 		if got != want || *shell.TimeLimitPerTry != want[0] {
 			t.Fatalf("%s: %v, want %v", node, got, want)
 		}
 	}
-	if *tasks[0].TimeLimit != "{{ .vars.limit }}" || InputsOf[modules.Reboot](tasks[3]).WaitAtMost != "{{ .vars.reboot_wait }}" || InputsOf[modules.WaitFor](tasks[1].TaskBlock.Changes[0]).WaitAtMost != "{{ .vars.wait }}" {
+	if *tasks[0].TimeLimit != "{{ .vars.limit }}" || InputsOf[modules.FirewalldZoneMembership](tasks[3]).RestoreUnlessControllerConfirmsWithin != "{{ .vars.wait }}" || InputsOf[modules.Reboot](tasks[4]).WaitAtMost != "{{ .vars.reboot_wait }}" || InputsOf[modules.WaitFor](tasks[1].TaskBlock.Changes[0]).WaitAtMost != "{{ .vars.wait }}" {
 		t.Fatal("resolving a node's durations changed the playbook's node tasks")
 	}
 }
@@ -77,6 +78,7 @@ func TestADurationThatIsNoVarsDurationFailsAsTheProjectLoads(t *testing.T) {
 		{"a value that is no duration", reboot("{{ .vars.wait }}"), "wait: soon", "", "fleet stage app, node web2: playbooks/example.yml"},
 		{"a value that is no text", reboot("{{ .vars.wait }}"), "wait: 30", "", "the var holds 30, which is no duration"},
 		{"a NetworkManager restore deadline", "fleet_stages: [{id: app, nodes: all, node_tasks: [{networkmanager_connection_file: {name: eth1.nmconnection, content: \"[connection]\\nid=eth1\\n\", restore_unless_controller_confirms_within: '{{ .vars.wait }}'}}]}]\n", "wait: soon", "", "networkmanager_connection_file.restore_unless_controller_confirms_within"},
+		{"a firewalld zone membership restore deadline", "fleet_stages: [{id: app, nodes: all, node_tasks: [{firewalld_zone_membership: {zone: public, interfaces: [eth0], interfaces_not_listed: keep, restore_unless_controller_confirms_within: '{{ .vars.wait }}'}}]}]\n", "wait: soon", "", "firewalld_zone_membership.restore_unless_controller_confirms_within"},
 		{"a value in a fleet stage inside a for_each_node loop", "fleet_stages:\n  - id: rollout\n    for_each_node: all\n    as: server\n    fleet_stages:\n      - id: restart\n        nodes: '{{ .server }}'\n        node_tasks: [{reboot: {wait_at_most: '{{ .vars.wait }}'}}]\n", "wait: soon", "", "fleet stage restart, node web2: playbooks/example.yml:10:46 (fleet_stages[0].fleet_stages[0].node_tasks[0].reboot.wait_at_most): reboot.wait_at_most must be a positive duration; value supplied at inventories/example.yml"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

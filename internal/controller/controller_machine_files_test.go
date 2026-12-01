@@ -434,3 +434,59 @@ func TestControllerSecretFileReadPermissions(t *testing.T) {
 		})
 	}
 }
+
+// A runtime-selected fleet stage whose nodes --limit excludes must not
+// overwrite its save_on_controller_machine template file, while a stage that
+// naturally selects zero nodes without --limit still writes its template.
+func TestSaveOnControllerMachineTemplateRefusesRuntimeLimitExclusion(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	existing := filepath.Join(root, "summary.txt")
+	if err := os.WriteFile(existing, []byte("keep existing\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	tmpl := summary
+	tmpl.ProjectRoot = root
+	c, r := fleet(t,
+		config.FleetStage{ID: "pick", Nodes: "a", Outputs: map[string]any{"targets": []any{"b"}}},
+		config.FleetStage{ID: "collect", Nodes: "{{ .outputs.pick.a.targets }}", Outputs: map[string]any{"report": "new"}, SaveOnControllerMachine: []config.SaveOnControllerMachine{tmpl}},
+	)
+	r.Limit = []string{"a"}
+	if err := c.createRun(r); err != nil {
+		t.Fatal(err)
+	}
+	runLocally(&c, map[string]int{}, nil)
+	execute(t, c, r, false)
+	if r.Status != "failed" {
+		t.Fatalf("expected failed run when --limit excludes runtime-selected template stage, got %s", r.Status)
+	}
+	saved := files(r)
+	if len(saved) != 1 || saved[0].Result.Status != "failed" || !strings.Contains(saved[0].Result.Reason, "--limit excludes nodes from fleet stage collect") {
+		t.Fatalf("unexpected controller file result: %+v", saved)
+	}
+	if text, _ := read(t, existing); text != "keep existing\n" {
+		t.Fatalf("existing controller file was overwritten: %q", text)
+	}
+
+	// Naturally selecting zero nodes (len(LeftOut) == 0) still writes the template.
+	emptyRoot := t.TempDir()
+	emptyTmpl := summary
+	emptyTmpl.ProjectRoot = emptyRoot
+	emptyTmpl.TemplateText = "count={{ len .outputs.collect }}\n"
+	c2, r2 := fleet(t,
+		config.FleetStage{ID: "pick", Nodes: "a", Outputs: map[string]any{"targets": []any{}}},
+		config.FleetStage{ID: "collect", Nodes: "{{ .outputs.pick.a.targets }}", SkipWhenNoNodesAreSelected: true, Outputs: map[string]any{"report": "new"}, SaveOnControllerMachine: []config.SaveOnControllerMachine{emptyTmpl}},
+	)
+	r2.Limit = []string{"a"}
+	if err := c2.createRun(r2); err != nil {
+		t.Fatal(err)
+	}
+	runLocally(&c2, map[string]int{}, nil)
+	execute(t, c2, r2, false)
+	if r2.Status != "succeeded" {
+		t.Fatalf("expected succeeded run for naturally-empty stage, got %s (%+v)", r2.Status, files(r2))
+	}
+	if text, _ := read(t, filepath.Join(emptyRoot, "summary.txt")); text != "count=0\n" {
+		t.Fatalf("unexpected template output: %q", text)
+	}
+}

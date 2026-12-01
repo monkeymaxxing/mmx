@@ -332,8 +332,21 @@ func inspect(p Project, inv Inventory, limitSelectors []string, derived bool) (I
 	// narrow is the limit that selections take: the run's limit, or none inside a
 	// kept for_each_node iteration, whose fleet stages run on the nodes they name.
 	// narrowedByWhen says that an enclosing for_each_node loop has a when.
-	var fleetStages func([]FleetStage, value.Scope, string, string, map[string]string, Limit, bool) error
-	fleetStages = func(list []FleetStage, outer value.Scope, prefix, inherited string, limited map[string]string, narrow Limit, narrowedByWhen bool) error {
+	var fleetStages func([]FleetStage, value.Scope, declarations, string, string, map[string]string, Limit, bool) error
+	fleetStages = func(list []FleetStage, outer value.Scope, outerDecl declarations, prefix, inherited string, limited map[string]string, narrow Limit, narrowedByWhen bool) error {
+		decl := copyDeclarations(outerDecl)
+		recordStage := func(s FleetStage, selected []string, static bool) {
+			if static {
+				nodes := map[string]bool{}
+				for _, h := range selected {
+					nodes[h] = true
+				}
+				decl["nodes."+s.ID] = nodes
+			}
+			decl["outputs"][s.ID] = true
+			decl["fleet_stages"][s.ID] = true
+			decl["outputs."+s.ID] = names(s.Outputs)
+		}
 		for _, fleetStage := range list {
 			path := prefix + fleetStage.ID
 			if prefix == "" && !p.KeepsFleetStage(fleetStage.ID) {
@@ -344,6 +357,7 @@ func inspect(p Project, inv Inventory, limitSelectors []string, derived bool) (I
 					written = fleetStage.ForEachNode
 				}
 				result.FleetStages = append(result.FleetStages, ExplainedFleetStage{Path: path, Selection: written, ExceptNodes: fleetStage.ExceptNodes, LeftOutByOnlyFleetStages: true, Source: fleetStage.Sources.At("")})
+				recordStage(fleetStage, nil, false)
 				continue
 			}
 			if fleetStage.ForEachNode != nil {
@@ -351,6 +365,7 @@ func inspect(p Project, inv Inventory, limitSelectors []string, derived bool) (I
 				if err != nil && !unknown(err) {
 					return err
 				}
+				static := !modules.Dynamic(fleetStage.ForEachNode) && !modules.Dynamic(fleetStage.ExceptNodes)
 				view := ExplainedFleetStage{Path: path, Selection: fleetStage.ForEachNode, ExceptNodes: fleetStage.ExceptNodes, Condition: fleetStage.When, Source: fleetStage.Sources.At(""), ForEachNodeLoop: true, NarrowedByWhen: narrowedByWhen || fleetStage.When != nil}
 				view.Nodes, view.LeftOut = narrow.Narrow(nodes)
 				view.Runtime = unknown(err)
@@ -363,6 +378,7 @@ func inspect(p Project, inv Inventory, limitSelectors []string, derived bool) (I
 					if len(view.LeftOut) > 0 {
 						limited[fleetStage.ID] = leftOut
 					}
+					recordStage(fleetStage, nodes, static)
 					continue
 				}
 				kept = true
@@ -372,9 +388,11 @@ func inspect(p Project, inv Inventory, limitSelectors []string, derived bool) (I
 				if len(view.LeftOut) > 0 {
 					limited[fleetStage.ID] = narrowed
 				}
+				loopDecl := copyDeclarations(decl)
+				declareLoopItems(loopDecl, fleetStage.As, nil)
 				iteration := func(child value.Scope, prefix, status string) error {
 					local := maps.Clone(limited)
-					if err := fleetStages(fleetStage.FleetStages, child, prefix, status, local, nil, view.NarrowedByWhen); err != nil {
+					if err := fleetStages(fleetStage.FleetStages, child, loopDecl, prefix, status, local, nil, view.NarrowedByWhen); err != nil {
 						return err
 					}
 					return checkLimit(path, nil, fleetStage.Outputs, local)
@@ -385,6 +403,7 @@ func inspect(p Project, inv Inventory, limitSelectors []string, derived bool) (I
 					if err := iteration(child, path+"[runtime]/", "conditional"); err != nil {
 						return err
 					}
+					recordStage(fleetStage, nodes, static)
 					continue
 				}
 				for _, node := range view.Nodes {
@@ -404,15 +423,18 @@ func inspect(p Project, inv Inventory, limitSelectors []string, derived bool) (I
 						return err
 					}
 				}
+				recordStage(fleetStage, nodes, static)
 				continue
 			}
 			if fleetStage.Loop != nil {
 				if err := checkLimit(path, nil, []any{fleetStage.Loop, fleetStage.When}, limited); err != nil {
 					return err
 				}
+				loopDecl := copyDeclarations(decl)
+				declareLoopItems(loopDecl, fleetStage.As, fleetStage.Loop)
 				iteration := func(child value.Scope, prefix, status string) error {
 					local := maps.Clone(limited)
-					if err := fleetStages(fleetStage.FleetStages, child, prefix, status, local, narrow, narrowedByWhen); err != nil {
+					if err := fleetStages(fleetStage.FleetStages, child, loopDecl, prefix, status, local, narrow, narrowedByWhen); err != nil {
 						return err
 					}
 					return checkLimit(path, nil, fleetStage.Outputs, local)
@@ -431,6 +453,7 @@ func inspect(p Project, inv Inventory, limitSelectors []string, derived bool) (I
 					if err := iteration(child, path+"[runtime]/", "conditional"); err != nil {
 						return err
 					}
+					recordStage(fleetStage, nil, false)
 					continue
 				}
 				for _, item := range items {
@@ -450,12 +473,14 @@ func inspect(p Project, inv Inventory, limitSelectors []string, derived bool) (I
 						return err
 					}
 				}
+				recordStage(fleetStage, nil, false)
 				continue
 			}
 			nodes, err := SelectNodes(inv, outer, fleetStage)
 			if err != nil && !unknown(err) {
 				return err
 			}
+			selected := nodes
 			view := ExplainedFleetStage{Path: path, Selection: fleetStage.Nodes, ExceptNodes: fleetStage.ExceptNodes, Condition: fleetStage.When, Source: fleetStage.Sources.At(""), NarrowedByWhen: narrowedByWhen || fleetStage.When != nil}
 			if resolved, err := outer.Resolve(fleetStage.Nodes); err == nil {
 				view.Selection = resolved // a loop variable shows the node it names, such as app02
@@ -486,7 +511,11 @@ func inspect(p Project, inv Inventory, limitSelectors []string, derived bool) (I
 				if len(view.LeftOut) > 0 {
 					limited[fleetStage.ID] = leftOut
 				}
+				if err := checkLimit(path, nil, controllerMachineTemplateReads(fleetStage), limited); err != nil {
+					return fmt.Errorf("save_on_controller_machine: %w", err)
+				}
 				result.FleetStages = append(result.FleetStages, view)
+				recordStage(fleetStage, selected, staticSelection(fleetStage))
 				continue
 			}
 			kept = true
@@ -517,15 +546,22 @@ func inspect(p Project, inv Inventory, limitSelectors []string, derived bool) (I
 						scope.Mark(key, reason)
 					}
 				}
+				localDecl := copyDeclarations(decl)
+				localDecl["vars"] = variableNames(p, inv, managedNode)
 				// A runtime-selected node's groups and own vars may override
 				// any project or inventory variable.
 				if managedNode == "" {
 					for _, layer := range everyNodeLayer(inv) {
 						for key := range layer.vars {
 							scope.Mark(value.Pointer("vars", key), "node selection resolved during execution")
+							localDecl["vars"][key] = true
 						}
 					}
 				}
+				localDecl[variablesSetLater] = varsSetBySetVars(fleetStage.NodeTasks, map[string]bool{})
+				localDecl["node"] = nil
+				localDecl["inputs"] = map[string]bool{}
+				localDecl["node_tasks"] = map[string]bool{}
 				status := inherited
 				ok := true
 				var err error
@@ -540,13 +576,14 @@ func inspect(p Project, inv Inventory, limitSelectors []string, derived bool) (I
 				} else if !ok {
 					status = "skipped"
 				}
-				nodeTasks, err := inspectNodeTasks(fleetStage.NodeTasks, scope, path+"/", managedNode, status, derived)
+				nodeTasks, err := inspectNodeTasks(fleetStage.NodeTasks, scope, localDecl, path+"/", managedNode, status, derived)
 				if err != nil {
-					return resultError(path, managedNode, err)
+					return resultError(path, managedNode, explainUndeclaredVariable(err, p, inv, managedNode, variablesOfOneNode))
 				}
 				view.NodeTasks = append(view.NodeTasks, nodeTasks...)
 			}
 			result.FleetStages = append(result.FleetStages, view)
+			recordStage(fleetStage, selected, staticSelection(fleetStage))
 		}
 		return nil
 	}
@@ -554,7 +591,14 @@ func inspect(p Project, inv Inventory, limitSelectors []string, derived bool) (I
 	for _, name := range sortedKeys(layer.vars) {
 		result.CommandLineVars = append(result.CommandLineVars, Argument{Field: name, Value: layer.vars[name], Status: "resolved", Source: layer.sources.At("vars." + name)})
 	}
-	if err := fleetStages(p.FleetStages, localScope(p, inv, "", InventoryValues(inv)), "", "ready", map[string]string{}, limit, false); err != nil {
+	rootDecl := declarations{
+		"outputs":      {},
+		"fleet_stages": {},
+		"secrets":      nil,
+		"vars":         variableNames(p, inv, ""),
+		"inventory":    map[string]bool{"nodes": true, "groups": true},
+	}
+	if err := fleetStages(p.FleetStages, localScope(p, inv, "", InventoryValues(inv)), rootDecl, "", "ready", map[string]string{}, limit, false); err != nil {
 		return result, err
 	}
 	if limit != nil && !kept {
@@ -655,7 +699,7 @@ func ExportOutputs(outputs map[string]any, scope value.Scope, sources Sources) (
 
 // derived adds each active task's rendered templates and expanded inventory
 // group rules.
-func inspectNodeTasks(nodeTasks []Task, scope value.Scope, prefix, managedNode, inherited string, derived bool) ([]ExplainedTask, error) {
+func inspectNodeTasks(nodeTasks []Task, scope value.Scope, decl declarations, prefix, managedNode, inherited string, derived bool) ([]ExplainedTask, error) {
 	var out []ExplainedTask
 	for i, t := range nodeTasks {
 		path := prefix + TaskName(t, i)
@@ -672,28 +716,34 @@ func inspectNodeTasks(nodeTasks []Task, scope value.Scope, prefix, managedNode, 
 			if unknown(err) {
 				local := scope.Local()
 				local.Mark(value.Pointer(t.As), loopItemReason(err))
+				loopDecl := copyDeclarations(decl)
+				loopDecl[t.As] = nil
 				child := t
 				child.Loop = nil
 				child.ID = TaskName(t, i) + "[runtime]"
-				nested, err := inspectNodeTasks([]Task{child}, local, prefix, managedNode, "conditional", derived)
+				nested, err := inspectNodeTasks([]Task{child}, local, loopDecl, prefix, managedNode, "conditional", derived)
 				if err != nil {
 					return nil, err
 				}
 				out = append(out, nested...)
+				recordTaskDeclarations(decl, t)
 				continue
 			}
 			if err == nil {
 				for _, item := range items {
 					local := bindItem(scope, t.As, item)
+					loopDecl := copyDeclarations(decl)
+					loopDecl[t.As] = nil
 					child := t
 					child.Loop = nil
 					child.ID = TaskName(t, i) + "[" + value.EscapeKey(item.Key) + "]"
-					nested, err := inspectNodeTasks([]Task{child}, local, prefix, managedNode, inherited, derived)
+					nested, err := inspectNodeTasks([]Task{child}, local, loopDecl, prefix, managedNode, inherited, derived)
 					if err != nil {
 						return nil, fmt.Errorf("iteration %s: %w", prefix+child.ID, err)
 					}
 					out = append(out, nested...)
 				}
+				recordTaskDeclarations(decl, t)
 				continue
 			}
 		}
@@ -733,7 +783,7 @@ func inspectNodeTasks(nodeTasks []Task, scope value.Scope, prefix, managedNode, 
 		}
 		// A task that may run needs the file its variable source field names.
 		if view.Status != "skipped" {
-			if err := registerSources(t, scope, managedNode); err != nil {
+			if err := registerSources(t, scope, decl, managedNode); err != nil {
 				return nil, err
 			}
 		}
@@ -743,7 +793,12 @@ func inspectNodeTasks(nodeTasks []Task, scope value.Scope, prefix, managedNode, 
 			if err != nil {
 				return nil, err
 			}
-			if err := checkModuleWithWholeValues(t, scope); err != nil {
+			wholeValueArgs, err := checkModuleWithWholeValues(t, scope)
+			if err != nil {
+				return nil, err
+			}
+			policyArgs, err := inspectPolicies(t, scope)
+			if err != nil {
 				return nil, err
 			}
 			byField := map[string]Argument{}
@@ -753,11 +808,14 @@ func inspectNodeTasks(nodeTasks []Task, scope value.Scope, prefix, managedNode, 
 			for _, a := range args {
 				byField[a.Field] = a
 			}
+			for _, a := range wholeValueArgs {
+				byField[a.Field] = a
+			}
+			for _, a := range policyArgs {
+				byField[a.Field] = a
+			}
 			for _, field := range sortedKeys(byField) {
 				view.Arguments = append(view.Arguments, byField[field])
-			}
-			if err := inspectPolicies(t, scope); err != nil {
-				return nil, err
 			}
 			if derived {
 				view.RenderedTemplates = renderTemplates(t, scope)
@@ -814,21 +872,25 @@ func inspectNodeTasks(nodeTasks []Task, scope value.Scope, prefix, managedNode, 
 			}
 		}
 		out = append(out, view)
+		var roleDecl declarations
+		if t.Role != "" {
+			roleDecl = roleDeclarations(t)
+		}
 		// As in the engine, a role's tasks use its own scope while task block
 		// stages share the task's scope, so a stage's assignments reach later
 		// tasks. on_failure runs only after a failure; cleanup always runs with
 		// its task block, including dryrun, so it shares the task block's status.
 		for _, list := range t.Children() {
-			local, prefix, status := scope, path+"/"+list.Phase+"/", view.Status
+			local, childDecl, prefix, status := scope, decl, path+"/"+list.Phase+"/", view.Status
 			switch list.Phase {
 			case "":
-				local, prefix = child, path+"/"
+				local, childDecl, prefix = child, roleDecl, path+"/"
 			case "on_failure", ChecksPhase:
 				if status == "ready" {
 					status = "conditional"
 				}
 			}
-			nested, err := inspectNodeTasks(list.NodeTasks, local, prefix, managedNode, status, derived)
+			nested, err := inspectNodeTasks(list.NodeTasks, local, childDecl, prefix, managedNode, status, derived)
 			if err != nil {
 				return nil, err
 			}
@@ -840,6 +902,7 @@ func inspectNodeTasks(nodeTasks []Task, scope value.Scope, prefix, managedNode, 
 		if t.ID != "" {
 			SetOrigin(scope, ".node_tasks."+t.ID, t.Sources.At(""))
 		}
+		recordTaskDeclarations(decl, t)
 		if t.SetVars != nil && view.Status != "skipped" {
 			// Every value resolves before any is assigned. A value known only
 			// during execution stays unavailable; its origin is still this task.
@@ -863,6 +926,9 @@ func inspectNodeTasks(nodeTasks []Task, scope value.Scope, prefix, managedNode, 
 			for _, key := range later {
 				scope.Mark(value.Pointer("vars", key), "assignment resolved during execution")
 			}
+		}
+		for key := range t.SetVars {
+			decl["vars"][key] = true
 		}
 	}
 	return out, nil
@@ -1150,7 +1216,7 @@ func checkFixed(views []ExplainedTask, fixed map[string]Argument, taskBlock stri
 	}
 	return nil
 }
-func inspectPolicies(t Task, s value.Scope) error {
+func inspectPolicies(t Task, s value.Scope) ([]Argument, error) {
 	local := s.Local()
 	local.Mark("/this_node_task", "command result resolved during execution")
 	local.Mark("/new_file", "new_file.path resolved on the node")
@@ -1168,20 +1234,28 @@ func inspectPolicies(t Task, s value.Scope) error {
 	}
 	for _, field := range sortedKeys(checks) {
 		if _, err := local.Predicate(checks[field]); err != nil && !unknown(err) {
-			return argumentError(t, field, checks[field], s, err)
+			return nil, argumentError(t, field, checks[field], s, err)
 		}
 	}
+	var out []Argument
 	// New file checks are shell tasks with new_file.path unavailable locally.
-	for field, command := range reads.Commands {
+	for _, field := range sortedKeys(reads.Commands) {
+		command := reads.Commands[field]
 		if field == "" {
 			continue // the module's own command: its arguments are the task's
 		}
-		check := Task{Module: "shell", ModuleInputs: command, Sources: t.Sources.Sub(name + "." + strings.TrimSuffix(field, ".shell"))}
-		if _, err := InspectArguments(check, local, true); err != nil {
-			return err
+		prefix := name + "." + strings.TrimSuffix(field, ".shell")
+		check := Task{Module: "shell", ModuleInputs: command, Sources: t.Sources.Sub(prefix)}
+		checkArgs, err := InspectArguments(check, local, true)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range checkArgs {
+			a.Field = prefix + "." + a.Field
+			out = append(out, a)
 		}
 	}
-	return nil
+	return out, nil
 }
 func timingView(t Task) []Argument {
 	if t.Role != "" || t.TaskBlock != nil || t.CoreModule().WaitsWithItsOwnLimit {

@@ -366,6 +366,8 @@ func (c Controller) waitEntry(ctx context.Context, conn *Connection, r *Run, fle
 		var err error
 		if protocol.Terminal(en.Response.Status) {
 			response, err = conn.Status(wait, en.JobID)
+		} else if endsInReboot(fleetStage) {
+			response, err = conn.ProgressDuringReboot(wait, request)
 		} else {
 			response, err = conn.Progress(wait, request)
 		}
@@ -428,14 +430,28 @@ func endsInReboot(fleetStage config.FleetStage) bool {
 // network drops that request.
 func statusAfterLostContact(ctx context.Context, conn *Connection, timeout time.Duration, jobID string, lost error) (protocol.Response, error) {
 	deadline := time.Now().Add(timeout)
+	waitCtx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
 	for time.Now().Before(deadline) {
 		select {
-		case <-ctx.Done():
-			return protocol.Response{}, ctx.Err()
+		case <-waitCtx.Done():
+			if ctx.Err() != nil {
+				return protocol.Response{}, ctx.Err()
+			}
+			return protocol.Response{}, fmt.Errorf("node stopped answering and did not answer again within the reboot task's %s: %w", timeout, lost)
 		case <-time.After(rebootPoll):
 		}
-		response, err := conn.Status(ctx, jobID)
-		if err == nil || !transportFailure(err) {
+		response, err := conn.StatusDuringReboot(waitCtx, jobID)
+		if err == nil {
+			return response, nil
+		}
+		if ctx.Err() != nil {
+			return protocol.Response{}, ctx.Err()
+		}
+		if waitCtx.Err() != nil {
+			break
+		}
+		if !transportFailure(err) {
 			return response, err
 		}
 		lost = err
@@ -452,6 +468,8 @@ func statusAfterLostContact(ctx context.Context, conn *Connection, timeout time.
 func (c Controller) awaitReboot(ctx context.Context, conn *Connection, r *Run, fleetStage config.FleetStage, en Entry, save func(Entry) error) (Entry, error) {
 	timeout := rebootWaitLimit(r, fleetStage, en.Node)
 	deadline := time.Now().Add(timeout)
+	waitCtx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
 	var contact error
 	for en.Response.Status == "rebooting" {
 		if !time.Now().Before(deadline) {
@@ -463,14 +481,29 @@ func (c Controller) awaitReboot(ctx context.Context, conn *Connection, r *Run, f
 			return en, save(en)
 		}
 		select {
-		case <-ctx.Done():
-			return en, ctx.Err()
+		case <-waitCtx.Done():
+			if ctx.Err() != nil {
+				return en, ctx.Err()
+			}
+			continue
 		case <-time.After(rebootPoll):
 		}
-		response, err := conn.Status(ctx, en.JobID)
-		if contact = err; err == nil {
+		response, err := conn.StatusDuringReboot(waitCtx, en.JobID)
+		if err == nil {
+			contact = nil
 			en.Response = withHousekeeping(en.Response, response)
+			continue
 		}
+		if ctx.Err() != nil {
+			return en, ctx.Err()
+		}
+		if waitCtx.Err() != nil {
+			continue
+		}
+		if !transportFailure(err) {
+			return en, err
+		}
+		contact = err
 	}
 	en.Transport, en.ConnectionFallbackReason = conn.ConnectionUsed(), conn.FallbackReason
 	if protocol.Terminal(en.Response.Status) {

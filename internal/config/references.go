@@ -386,6 +386,36 @@ func checkTemplate(source string, d declarations) error {
 	return nil
 }
 
+func roleDeclarations(t Task) declarations {
+	inputNames, secretInputNames := map[string]bool{}, map[string]bool{}
+	for _, k := range sortedKeys(t.RoleInputs) {
+		inputNames[k] = true
+		if t.RoleInputs[k].Secret {
+			secretInputNames[k] = true
+		}
+	}
+	return declarations{"vars": {}, "inputs": inputNames, secretRoleInputs: secretInputNames, "node_tasks": {}, "node": nil}
+}
+
+func recordTaskDeclarations(d declarations, t Task) {
+	if t.ID == "" {
+		return
+	}
+	d["node_tasks"][t.ID] = true //nolint:nilaway // Fleet-stage and role declarations allocate node_tasks before reference checking.
+	if t.NonCoreModule != nil && t.NonCoreModule.Description != nil {
+		outputs := map[string]bool{}
+		for _, output := range t.NonCoreModule.Description.Outputs {
+			outputs[output.Name] = true
+		}
+		d["node_tasks."+t.ID+".module_outputs"] = outputs
+	}
+	if t.Role != "" && t.Loop == nil {
+		d["node_tasks."+t.ID+".outputs"] = names(t.RoleOutputs)
+	} else if t.Role != "" {
+		d["node_tasks."+t.ID+".items"] = map[string]bool{} // outputs are per iteration
+	}
+}
+
 func validateReferences(nodeTasks []Task, d declarations) error {
 	identities := map[string]bool{}
 	for i, t := range nodeTasks {
@@ -419,7 +449,6 @@ func validateReferences(nodeTasks []Task, d declarations) error {
 						return t.Sources.Error("inputs."+k, err)
 					}
 				}
-				inputNames, secretInputNames := map[string]bool{}, map[string]bool{}
 				for _, k := range sortedKeys(t.RoleInputs) {
 					spec := t.RoleInputs[k]
 					if supplied, ok := t.Inputs[k]; ok {
@@ -430,12 +459,8 @@ func validateReferences(nodeTasks []Task, d declarations) error {
 							return t.Sources.Error("inputs."+k, fmt.Errorf("role input %s receives a secret; declare secret: true", k))
 						}
 					}
-					inputNames[k] = true
-					if spec.Secret {
-						secretInputNames[k] = true
-					}
 				}
-				role = declarations{"vars": {}, "inputs": inputNames, secretRoleInputs: secretInputNames, "node_tasks": {}, "node": nil}
+				role = roleDeclarations(t)
 			}
 			// Role tasks see only their inputs; task block phases share the caller's names.
 			for _, list := range t.Children() {
@@ -485,21 +510,7 @@ func validateReferences(nodeTasks []Task, d declarations) error {
 			return err
 		}
 		d = parent
-		if t.ID != "" {
-			d["node_tasks"][t.ID] = true //nolint:nilaway // Fleet-stage and role declarations allocate node_tasks before reference checking.
-			if t.NonCoreModule != nil && t.NonCoreModule.Description != nil {
-				outputs := map[string]bool{}
-				for _, output := range t.NonCoreModule.Description.Outputs {
-					outputs[output.Name] = true
-				}
-				d["node_tasks."+t.ID+".module_outputs"] = outputs
-			}
-			if t.Role != "" && t.Loop == nil {
-				d["node_tasks."+t.ID+".outputs"] = names(t.RoleOutputs)
-			} else if t.Role != "" {
-				d["node_tasks."+t.ID+".items"] = map[string]bool{} // outputs are per iteration
-			}
-		}
+		recordTaskDeclarations(d, t)
 	}
 	return nil
 }

@@ -98,6 +98,51 @@ func TestSaveOnControllerMachineTemplateNeedsEveryNode(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "save_on_controller_machine") || !strings.Contains(err.Error(), "--limit excludes some nodes from fleet stage collect, whose whole output collection fleet stage") {
 		t.Fatal(err)
 	}
+	// A limit that keeps another fleet stage while excluding every node of
+	// collect must also be refused, so collect's template cannot overwrite its
+	// file from an empty output collection.
+	both := fixture(t, `fleet_stages:
+- id: collect
+  nodes: web1
+  node_tasks: [{show: hi}]
+  outputs: {report: hi}
+  save_on_controller_machine:
+  - {template: summary.tmpl, path: a.txt, permissions_mode: "0644"}
+- id: other
+  nodes: web2
+  node_tasks: [{show: hi}]
+`)
+	write(t, filepath.Join(filepath.Dir(both), "summary.tmpl"), "{{ len .outputs.collect }}")
+	p, inv, err = Load(both, "example", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = Inspect(p, inv, []string{"web2"})
+	if err == nil || !strings.Contains(err.Error(), "save_on_controller_machine") || !strings.Contains(err.Error(), "--limit excludes fleet stage collect, whose outputs fleet stage collect reads") {
+		t.Fatal(err)
+	}
+	// A fleet stage that naturally selects no nodes (without --limit excluding
+	// any node from it) still allows its template entry.
+	empty := fixture(t, `fleet_stages:
+- id: collect
+  nodes: []
+  skip_when_no_nodes_are_selected: true
+  node_tasks: [{show: hi}]
+  outputs: {report: hi}
+  save_on_controller_machine:
+  - {template: summary.tmpl, path: a.txt, permissions_mode: "0644"}
+- id: other
+  nodes: web2
+  node_tasks: [{show: hi}]
+`)
+	write(t, filepath.Join(filepath.Dir(empty), "summary.tmpl"), "{{ len .outputs.collect }}")
+	p, inv, err = Load(empty, "example", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Inspect(p, inv, []string{"web2"}); err != nil {
+		t.Fatal(err)
+	}
 	path = fixture(t, hardwareStage+`  - {output: report, path: 'details/{{ .node.name }}.txt', permissions_mode: "0644"}
 `)
 	p, inv, err = Load(path, "example", "", nil)
