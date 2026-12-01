@@ -188,19 +188,19 @@ type DnfPackage struct {
 
 // Package is the single task representation after loading.
 type Package struct {
-	Manager                             string         `json:"manager"`
-	Packages                            []PackageEntry `json:"packages,omitempty"`
-	State                               string         `json:"state,omitempty"`
-	UpgradeAll                          bool           `json:"upgrade_all_packages_within_their_version_rules,omitempty"`
-	OnlySecurityUpdates                 *bool          `json:"only_security_updates,omitempty"`
-	AlsoDeleteItsConfigFiles            bool           `json:"also_delete_its_config_files,omitempty"`
-	AlsoRemovePackagesOnlyItNeeded      bool           `json:"also_remove_packages_only_it_needed,omitempty"`
-	AlsoRemovePackagesNoLongerNeeded    bool           `json:"also_remove_packages_no_longer_needed,omitempty"`
-	AlsoRemovePackagesThatDependOnThese bool           `json:"also_remove_packages_that_depend_on_these,omitempty"`
-	AllowPackageToStartItsServices      bool           `json:"allow_package_to_start_its_services,omitempty"`
-	RepositoriesEnabledOnlyForThisTask  []string       `json:"repositories_enabled_only_for_this_task,omitempty"`
-	EnableDnfModuleStream               string         `json:"enable_dnf_module_stream,omitempty"`
-	WaitForAptLockAtMost                string         `json:"wait_for_apt_lock_at_most,omitempty"`
+	Manager                             string         `yaml:"-" json:"manager"`
+	Packages                            []PackageEntry `yaml:"packages,omitempty" json:"packages,omitempty"`
+	State                               string         `yaml:"state,omitempty" json:"state,omitempty"`
+	UpgradeAll                          bool           `yaml:"upgrade_all_packages_within_their_version_rules,omitempty" json:"upgrade_all_packages_within_their_version_rules,omitempty"`
+	OnlySecurityUpdates                 *bool          `yaml:"only_security_updates,omitempty" json:"only_security_updates,omitempty"`
+	AlsoDeleteItsConfigFiles            bool           `yaml:"also_delete_its_config_files,omitempty" json:"also_delete_its_config_files,omitempty"`
+	AlsoRemovePackagesOnlyItNeeded      bool           `yaml:"also_remove_packages_only_it_needed,omitempty" json:"also_remove_packages_only_it_needed,omitempty"`
+	AlsoRemovePackagesNoLongerNeeded    bool           `yaml:"also_remove_packages_no_longer_needed,omitempty" json:"also_remove_packages_no_longer_needed,omitempty"`
+	AlsoRemovePackagesThatDependOnThese bool           `yaml:"also_remove_packages_that_depend_on_these,omitempty" json:"also_remove_packages_that_depend_on_these,omitempty"`
+	AllowPackageToStartItsServices      bool           `yaml:"allow_package_to_start_its_services,omitempty" json:"allow_package_to_start_its_services,omitempty"`
+	RepositoriesEnabledOnlyForThisTask  []string       `yaml:"repositories_enabled_only_for_this_task,omitempty" json:"repositories_enabled_only_for_this_task,omitempty"`
+	EnableDnfModuleStream               string         `yaml:"enable_dnf_module_stream,omitempty" json:"enable_dnf_module_stream,omitempty"`
+	WaitForAptLockAtMost                string         `yaml:"wait_for_apt_lock_at_most,omitempty" json:"wait_for_apt_lock_at_most,omitempty"`
 }
 
 func (p Package) Module() string { return p.Manager + "_package" }
@@ -446,35 +446,35 @@ type DnfRepository struct {
 // rest are dnf's own. The key is a local file or a pinned download, frozen as
 // an asset like a file's source.
 type Repository struct {
-	Manager                 string   `json:"manager"`
-	Name                    string   `json:"name,omitempty"`
-	State                   string   `json:"state,omitempty"`
-	URIs                    []string `json:"uris,omitempty"`
-	Suites                  []string `json:"suites,omitempty"`
-	Components              []string `json:"components,omitempty"`
-	Architectures           []string `json:"architectures,omitempty"`
-	ExistingRepository      string   `json:"existing_repository,omitempty"`
-	Description             string   `json:"description,omitempty"`
-	BaseURL                 []string `json:"baseurl,omitempty"`
-	Metalink                string   `json:"metalink,omitempty"`
-	Mirrorlist              string   `json:"mirrorlist,omitempty"`
-	Enabled                 *bool    `json:"enabled,omitempty"`
-	Priority                *int     `json:"priority,omitempty"`
-	IncludePkgs             []string `json:"includepkgs,omitempty"`
-	Exclude                 []string `json:"exclude,omitempty"`
-	SigningKeySource        string   `json:"signing_key_source,omitempty"`
-	SigningKeyURL           string   `json:"signing_key_url,omitempty"`
-	SigningKeySHA256        string   `json:"signing_key_sha256,omitempty"`
-	DangerouslySkipChecksum bool     `json:"dangerously_skip_checksum,omitempty"`
+	Manager                 string   `yaml:"-" json:"manager"`
+	Name                    string   `yaml:"name,omitempty" json:"name,omitempty"`
+	State                   string   `yaml:"state,omitempty" json:"state,omitempty"`
+	URIs                    []string `yaml:"uris,omitempty" json:"uris,omitempty"`
+	Suites                  []string `yaml:"suites,omitempty" json:"suites,omitempty"`
+	Components              []string `yaml:"components,omitempty" json:"components,omitempty"`
+	Architectures           []string `yaml:"architectures,omitempty" json:"architectures,omitempty"`
+	ExistingRepository      string   `yaml:"existing_repository,omitempty" json:"existing_repository,omitempty"`
+	Description             string   `yaml:"description,omitempty" json:"description,omitempty"`
+	BaseURL                 []string `yaml:"baseurl,omitempty" json:"baseurl,omitempty"`
+	Metalink                string   `yaml:"metalink,omitempty" json:"metalink,omitempty"`
+	Mirrorlist              string   `yaml:"mirrorlist,omitempty" json:"mirrorlist,omitempty"`
+	Enabled                 *bool    `yaml:"enabled,omitempty" json:"enabled,omitempty"`
+	Priority                *int     `yaml:"priority,omitempty" json:"priority,omitempty"`
+	IncludePkgs             []string `yaml:"includepkgs,omitempty" json:"includepkgs,omitempty"`
+	Exclude                 []string `yaml:"exclude,omitempty" json:"exclude,omitempty"`
+	SigningKeySource        string   `yaml:"signing_key_source,omitempty" json:"signing_key_source,omitempty"`
+	SigningKeyURL           string   `yaml:"signing_key_url,omitempty" json:"signing_key_url,omitempty"`
+	SigningKeySHA256        string   `yaml:"signing_key_sha256,omitempty" json:"signing_key_sha256,omitempty"`
+	DangerouslySkipChecksum bool     `yaml:"dangerously_skip_checksum,omitempty" json:"dangerously_skip_checksum,omitempty"`
 	// Username and Password are the login for a private repository; Password
 	// is always a secret reference.
-	Username  string      `json:"username,omitempty"`
-	Password  string      `json:"password,omitempty"`
-	Key       *assets.Ref `json:"key,omitempty"`
-	LocalPath string      `json:"-"`
+	Username  string      `yaml:"username,omitempty" json:"username,omitempty"`
+	Password  string      `yaml:"password,omitempty" json:"password,omitempty"`
+	Key       *assets.Ref `yaml:"-" json:"key,omitempty"`
+	LocalPath string      `yaml:"-" json:"-"`
 	// SourceBase and Variants serve a variable source field (variable_sources.go).
-	SourceBase string                    `json:"-"`
-	Variants   map[string]*SourceVariant `json:"variants,omitempty"`
+	SourceBase string                    `yaml:"-" json:"-"`
+	Variants   map[string]*SourceVariant `yaml:"-" json:"variants,omitempty"`
 }
 
 // Module is the name the task was written under, in results and field locations.

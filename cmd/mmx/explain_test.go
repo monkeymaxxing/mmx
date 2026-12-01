@@ -578,6 +578,103 @@ fleet_stages:
 	}
 }
 
+func TestExplainPackageAndRepositoryArguments(t *testing.T) {
+	t.Setenv("MMX_RUNNER_DIR", t.TempDir())
+	dir := t.TempDir()
+	t.Chdir(dir)
+	writeCLIProject(t, dir, "inventories/example.yml", "nodes:\n  web01:\n    address: web01.example.net\n")
+	writeCLIProject(t, dir, "files/vendor.asc", "-----BEGIN PGP PUBLIC KEY BLOCK-----\ntest\n-----END PGP PUBLIC KEY BLOCK-----\n")
+	writeCLIProject(t, dir, "mmx_project_settings.yml", `project_name: test
+default_inventory: example
+fleet_stages:
+- id: packages
+  nodes: all
+  node_tasks:
+  - id: purge_nginx
+    apt_package:
+      packages: [{name: nginx}]
+      state: absent
+      also_delete_its_config_files: true
+  - id: remove_dnf
+    dnf_package:
+      packages: [{name: httpd}]
+      state: absent
+      also_remove_packages_only_it_needed: true
+  - id: vendor_apt_repo
+    apt_repository:
+      name: vendor
+      uris: ['https://packages.example.com/debian']
+      suites: [trixie]
+      components: [main]
+      signing_key_source: files/vendor.asc
+  - id: vendor_dnf_repo
+    dnf_repository:
+      name: vendor
+      description: Vendor Packages
+      baseurl: ['https://packages.example.com/rpm']
+      signing_key_source: files/vendor.asc
+`)
+	out, code, err := captureCommand(t, "explain", "example", "--json")
+	var view config.Inspection
+	if code != 0 || err != nil || json.Unmarshal([]byte(out), &view) != nil {
+		t.Fatal(code, err, out)
+	}
+	byTask := map[string]map[string]config.Argument{}
+	for _, task := range view.FleetStages[0].NodeTasks {
+		args := map[string]config.Argument{}
+		for _, arg := range task.Arguments {
+			args[arg.Field] = arg
+		}
+		byTask[task.Path] = args
+	}
+
+	aptArgs := byTask["packages/purge_nginx"]
+	if got := aptArgs["apt_package.state"]; got.Value != "absent" {
+		t.Fatalf("apt_package.state: %+v", got)
+	}
+	if got := aptArgs["apt_package.also_delete_its_config_files"]; got.Value != true {
+		t.Fatalf("apt_package.also_delete_its_config_files: %+v", got)
+	}
+	if _, leaked := aptArgs["apt_package.manager"]; leaked {
+		t.Fatalf("internal apt_package.manager leaked: %+v", aptArgs["apt_package.manager"])
+	}
+
+	dnfArgs := byTask["packages/remove_dnf"]
+	if got := dnfArgs["dnf_package.state"]; got.Value != "absent" {
+		t.Fatalf("dnf_package.state: %+v", got)
+	}
+	if got := dnfArgs["dnf_package.also_remove_packages_only_it_needed"]; got.Value != true {
+		t.Fatalf("dnf_package.also_remove_packages_only_it_needed: %+v", got)
+	}
+	if _, leaked := dnfArgs["dnf_package.manager"]; leaked {
+		t.Fatalf("internal dnf_package.manager leaked: %+v", dnfArgs["dnf_package.manager"])
+	}
+
+	aptRepoArgs := byTask["packages/vendor_apt_repo"]
+	if got := aptRepoArgs["apt_repository.name"]; got.Value != "vendor" {
+		t.Fatalf("apt_repository.name: %+v", got)
+	}
+	if got := aptRepoArgs["apt_repository.signing_key_source"]; got.Value != "files/vendor.asc" {
+		t.Fatalf("apt_repository.signing_key_source: %+v", got)
+	}
+	for _, internal := range []string{"apt_repository.manager", "apt_repository.key", "apt_repository.variants"} {
+		if _, leaked := aptRepoArgs[internal]; leaked {
+			t.Fatalf("internal %s leaked: %+v", internal, aptRepoArgs[internal])
+		}
+	}
+
+	dnfRepoArgs := byTask["packages/vendor_dnf_repo"]
+	if got := dnfRepoArgs["dnf_repository.name"]; got.Value != "vendor" {
+		t.Fatalf("dnf_repository.name: %+v", got)
+	}
+	if got := dnfRepoArgs["dnf_repository.description"]; got.Value != "Vendor Packages" {
+		t.Fatalf("dnf_repository.description: %+v", got)
+	}
+	if _, leaked := dnfRepoArgs["dnf_repository.manager"]; leaked {
+		t.Fatalf("internal dnf_repository.manager leaked: %+v", dnfRepoArgs["dnf_repository.manager"])
+	}
+}
+
 func writeCLIProject(t *testing.T, root, name, content string) {
 	t.Helper()
 	if name == "mmx_project_settings.yml" {
