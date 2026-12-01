@@ -53,7 +53,7 @@ server systems.
 | [doubleshell](https://github.com/monkeymaxxing/doubleshell) | Carries SSH over WireGuard so you can close port 22 to the internet without a laptop VPN |
 | [Monkeymaxxing Stack](https://github.com/monkeymaxxing/monkeymaxxing-stack) | Instructions for your coding agent that build and run a whole production system with the tools above |
 
-You need none of the other tools to use MMX.
+You don't need any of the other tools to use MMX.
 
 MMX's code and releases are on GitHub, at
 [github.com/monkeymaxxing/mmx](https://github.com/monkeymaxxing/mmx).
@@ -65,12 +65,7 @@ when GitHub is down. Issues and pull requests go to GitHub.
 
 ### Why a tool instead of shell scripts
 
-Many servers are first set up by hand over SSH, or with a shell script. A
-coding agent will often write a shell script too, because a script is quick
-to write. But a script is a list of commands. Unless you write the checks
-yourself, a script does not look at what is already on the server. So it
-cannot tell you what it would change, and it does its work again on every
-run.
+Many servers are first set up by hand over SSH, or with a shell script. A coding agent will often write one too, because it's quick to write. But a shell script is just a list of commands. Unless you write the checks yourself, it doesn't look at what is already on the server, so it can't tell you what it would change and does its work again on every run.
 
 MMX is a configuration-management tool. You describe what each server
 should have: its packages, its files and their contents, and its running
@@ -83,9 +78,7 @@ fix what the tests find:
 - **Set up.** One command gives a new server the same setup as the others.
 - **Audit.** `mmx dryrun` checks every server against the description at any
   time, and changes nothing that the description covers. On a new server,
-  the first dryrun also sets MMX up, as [First run](#first-run) says. If
-  someone changed by hand something that the description covers, the
-  dryrun shows the difference.
+  the first dryrun also sets MMX up, as [First run](#first-run) says. If someone manually changed something the description covers, the dryrun shows the difference.
 - **Change.** You change the description, look at the dryrun, and one
   `mmx run` makes the change on every server that the change applies to.
 - **Track.** You keep the description as files in a Git repository, which is
@@ -160,8 +153,7 @@ stage, `set_up_nginx`.
 
 `nodes:` names a group from your inventory, such as `web_servers` in
 [The whole project](#the-whole-project). `nodes: all` selects every node of
-the inventory. The inventory that `mmx init` writes has no groups, so there
-use `nodes: all`, or add a group.
+the inventory. The inventory that `mmx init` writes has no groups, so use `nodes: all` with it, or add a group.
 
 Each entry in `node_tasks` is a **node task**, one piece of work on a node.
 `apt_package`, `file`, and `systemd_service` are **modules**: each module
@@ -319,8 +311,7 @@ starts MMX's HTTPS service there.
 
 Your project is a directory of plain files, so you can keep every change in
 Git. Secrets are kept in one encrypted file, the vault, in the same
-directory, or are read from environment variables. You need no separate
-encryption tool.
+directory, or are read from environment variables. You don't need a separate encryption tool.
 
 ### Repeatable, and safe to stop
 
@@ -403,8 +394,7 @@ groups:
     nodes: [web01, web02]
 ```
 
-The project settings file names the project and the inventory to use when
-you name none. The **inventory** lists the nodes, how to reach each node
+The project settings file names the project and which inventory to use when you don't name one. The **inventory** lists the nodes, how to reach each node
 over SSH, and the groups of nodes that playbooks use, such as `web_servers`.
 
 Run the commands in the project's directory:
@@ -418,8 +408,7 @@ mmx run set_up_web_servers       # nothing differs now, so this run changes noth
 
 The first command that connects to a node also copies MMX's own program
 to that node, even when the command is a dryrun. The first `mmx run` also
-starts MMX's HTTPS service on the node. [First run](#first-run) says what
-each one does.
+starts MMX's HTTPS service on the node. [First run](#first-run) says what the first dryrun and the first run each do.
 
 The [how-it-works guide](docs/how-it-works.md) builds a similar example up
 step by step, and explains what happens on the controller machine and on
@@ -610,8 +599,7 @@ before moving on. Use one server first, then the rest.
 - Before the first dryrun on a new server, tell the person in one line that
   it copies MMX's program to the server, then go on.
 - A dryrun exits with 2 when something would change and with 3 when some
-  work can't be checked yet. Neither is an error, but your screen may show
-  the exit code as one. Before the first dryrun, tell the person that, and
+  work can't be checked yet. Neither is an error, but your screen may show a non-zero exit code as an error. Before the first dryrun, tell the person that, and
   report the dryrun by its summary lines, not its exit code.
 - Look up each module with `mmx describe-module NAME` before using it. Use a
   core module when one fits. Use `shell` for a short command.
@@ -639,8 +627,7 @@ before moving on. Use one server first, then the rest.
   `connection: ssh_only` on the node in the inventory.
 - A first dryrun on a new server can report `not_checked` for a node task
   that depends on an earlier one, such as a file in a directory that a
-  package creates. Tell the person so when you show the dryrun, and don't
-  add node tasks to silence it. Add one only if the run fails on it.
+  package creates. Tell the person so when you show the dryrun, and don't add node tasks to silence the `not_checked` status. Add a task only if the run fails on that step.
 - Before you change sshd, the firewall, or the network on a server, keep
   another way in, such as the hosting provider's web console, and tell the
   person which one.
