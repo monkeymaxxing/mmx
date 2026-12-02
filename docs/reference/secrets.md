@@ -552,7 +552,7 @@ Ctrl-C. `mmx secrets usage` also exits with code 1, as
 
   ```text
   Your coding agent can now run mmx with MMX_VAULT_PASSWORD_FILE=~/.config/mmx/vault-passphrase-shop, the file that holds your vault passphrase.
-  When you are done, delete the file: rm ~/.config/mmx/vault-passphrase-shop
+  If you do not want to keep the passphrase on this machine afterward, delete it with: rm ~/.config/mmx/vault-passphrase-shop
   ```
 
   When the command created the vault, the output starts with

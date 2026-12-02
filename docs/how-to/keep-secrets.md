@@ -81,7 +81,7 @@ from environment variables, and keep a separate vault for staging.
    ```text
    Created the vault secrets_vault.age with this passphrase. The vault holds no secrets yet.
    Your coding agent can now run mmx with MMX_VAULT_PASSWORD_FILE=~/.config/mmx/vault-passphrase-mmx_example, the file that holds your vault passphrase.
-   When you are done, delete the file: rm ~/.config/mmx/vault-passphrase-mmx_example
+   If you do not want to keep the passphrase on this machine afterward, delete it with: rm ~/.config/mmx/vault-passphrase-mmx_example
    ```
 
    So that each `mmx` command reads the passphrase from the file and asks
@@ -335,7 +335,7 @@ yourself, and let the agent read the passphrase from a file.
 
    ```text
    Your coding agent can now run mmx with MMX_VAULT_PASSWORD_FILE=~/.config/mmx/vault-passphrase-mmx_example, the file that holds your vault passphrase.
-   When you are done, delete the file: rm ~/.config/mmx/vault-passphrase-mmx_example
+   If you do not want to keep the passphrase on this machine afterward, delete it with: rm ~/.config/mmx/vault-passphrase-mmx_example
    ```
 
    The file is outside the project, readable by you only, and never
@@ -699,7 +699,7 @@ staging needs no production secret.
    ```text
    Created the vault inventories/staging_secrets_vault.age with this passphrase. The vault holds no secrets yet.
    Your coding agent can now run mmx with MMX_VAULT_PASSWORD_FILE=~/.config/mmx/vault-passphrase-mmx_example-staging_secrets_vault, the file that holds your vault passphrase.
-   When you are done, delete the file: rm ~/.config/mmx/vault-passphrase-mmx_example-staging_secrets_vault
+   If you do not want to keep the passphrase on this machine afterward, delete it with: rm ~/.config/mmx/vault-passphrase-mmx_example-staging_secrets_vault
    ```
 
    **Check:** `ls -l ~/.config/mmx/vault-passphrase-mmx_example-staging_secrets_vault` shows
