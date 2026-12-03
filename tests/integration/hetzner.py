@@ -161,6 +161,16 @@ def cleanup(path):
     raise RuntimeError('cloud cleanup incomplete; run hetzner.py --cleanup-from-manifest ' + str(path))
 
 
+def local_ssh_identity():
+    """Return this machine's established SSH private key (~/.ssh/id_ed25519
+    first, falling back to ~/.ssh/id_rsa), or None when neither exists."""
+    for name in ('id_ed25519', 'id_rsa'):
+        candidate = Path.home() / '.ssh' / name
+        if candidate.exists() or candidate.with_suffix('.pub').exists():
+            return candidate
+    return None
+
+
 def registered_key():
     key_name = os.environ.get('MMX_TEST_HETZNER_SSH_KEY_NAME')
     if not key_name:
@@ -169,9 +179,10 @@ def registered_key():
     if len(keys) != 1:
         raise RuntimeError('MMX_TEST_HETZNER_SSH_KEY_NAME must name exactly one registered SSH key in the Hetzner Cloud test project')
     # When a local public key exists, it must match the selected registered key.
-    local = Path.home() / '.ssh/id_rsa.pub'
-    if local.exists() and keys[0]['public_key'].split()[:2] != local.read_text().split()[:2]:
-        raise RuntimeError('the SSH key selected by MMX_TEST_HETZNER_SSH_KEY_NAME must match ~/.ssh/id_rsa.pub on this machine')
+    identity = local_ssh_identity()
+    local = identity.with_suffix('.pub') if identity is not None else None
+    if local is not None and local.exists() and keys[0]['public_key'].split()[:2] != local.read_text().split()[:2]:
+        raise RuntimeError(f'the SSH key selected by MMX_TEST_HETZNER_SSH_KEY_NAME must match ~/.ssh/{local.name} on this machine')
     return keys[0]['id']
 
 
@@ -252,8 +263,8 @@ class Run:
         self.manifest = {'project': PROJECT, 'run': self.name, 'servers': []}
         save(self.manifest_path, self.manifest)
         print('Ownership manifest: ' + str(self.manifest_path), flush=True)
-        existing = Path.home() / '.ssh/id_rsa'
-        if existing.exists():
+        existing = local_ssh_identity()
+        if existing is not None and existing.exists():
             # Use the existing login key. registered_key() checks its public
             # key when present. The private key never leaves this machine.
             self.login_key = existing
