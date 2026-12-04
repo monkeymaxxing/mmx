@@ -35,7 +35,7 @@ meant, and on which machine it happens. Remove ambiguity without removing
 technical detail. Split long sentences and put the normal case first.
 Repeat a full term when a shorter reference could mean more than one thing.
 
-- Use the [MMX glossary](../../AGENTS.md#public-terminology-and-examples).
+- Use the [MMX glossary](glossary.md).
   Define each term in plain words at first use in each document. Say
   controller machine, controller process, fleet stage, node job, or node
   task block in prose; YAML nesting permits the short keys. Do not shorten
@@ -89,8 +89,9 @@ Repeat a full term when a shorter reference could mean more than one thing.
   [performance record](../reference/performance.md).
   The table under "The Monkeymaxxing tools" is the same in the README of
   every Monkeymaxxing tool. Change the table in all of them together.
-- [`AGENTS.md`](../../AGENTS.md) is for contributors and coding agents: MMX's glossary, the
-  compatibility rules for changes, and links to this map and the other guides.
+- [`AGENTS.md`](../../AGENTS.md) is for contributors and coding agents: the rules for
+  names, the compatibility rules for changes, and links to the [glossary](glossary.md),
+  this map, and the other guides.
 - [`CONTRIBUTING.md`](../../CONTRIBUTING.md) is for people outside the project:
   how a bug report, an idea, or a pull request becomes a change to MMX.
 
@@ -106,6 +107,7 @@ Repeat a full term when a shorter reference could mean more than one thing.
 | [Move from Ansible or Salt](../how-to/move-from-ansible-or-salt.md) | How Ansible and Salt habits map to MMX. | A user who knows those tools |
 | [Design plan](design/README.md) | Product principles, the release plan, the record of what is built, and the remaining work. | Maintainers and contributors |
 | The design documents in [`design/`](design/README.md#design-map) | The design that spans modules: workflow and CLI, configuration, execution and recovery, the rules every module follows, the design that a group of modules shares, and what comes after the first release. | Anyone who changes MMX |
+| [Glossary](glossary.md) | MMX's public terms and their exact meanings for documentation and names. | Contributors and coding agents |
 | [Code map](code-map.md) | Where the source code of each part of a run lives, and a first reading path through it. | Anyone who changes MMX's code |
 | [Acceptance contracts](acceptance.md) | What MMX must get right, and the tests that prove it. | A reviewer |
 | [Implementation rules](implementation-rules.md) | The rules for MMX's own code. | Anyone who changes MMX's code |
@@ -165,8 +167,8 @@ content.
 
 ### How to write a page
 
-- Follow the [writing rules](#writing-rules) and use the terms of MMX's glossary in
-  [`AGENTS.md`](../../AGENTS.md#public-terminology-and-examples).
+- Follow the [writing rules](#writing-rules) and use the terms of the
+  [MMX glossary](glossary.md).
 - Write YAML examples as whole node tasks. A YAML block on a core module page
   that starts with `- ` is a list of node tasks, and a test loads it through
   MMX's validation.
@@ -219,7 +221,7 @@ section that its page links to.
 | A new core module | The new core module's registry line, description, and page. Run `go generate ./docs/reference/modules`. Update the status table of the [design plan](design/README.md#status) and the [acceptance contracts](acceptance.md). After the new core module's test suite runs, update the [validation record](validation.md). |
 | An official extra module | The changed official extra module's `README.md`, as [adding an official extra module](adding-official-extra-modules.md) says. |
 | A command or a flag of `mmx` | The command's section in the [commands reference](../reference/commands.md), and the [workflow design](design/workflow.md). |
-| A term of the glossary | The glossary in [`AGENTS.md`](../../AGENTS.md#public-terminology-and-examples), then every document and page that uses the old term. |
+| A term of the glossary | The [glossary](glossary.md), then every document and page that uses the old term. |
 | A heading that other documents link to | The links to the changed heading. The link test names each broken link. |
 | A test result | The [validation record](validation.md). When the result adds, changes, or removes a limit on one distribution, also [limits on each distribution](../reference/limits-on-each-distribution.md). |
 | A test command or the test harness | The [testing guide](testing.md). |

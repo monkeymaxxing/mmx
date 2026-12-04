@@ -50,14 +50,15 @@ A proposal is easiest to accept when it:
 
 - changes one thing, and says why;
 - includes a test that fails without the change, where one is possible;
-- uses the names and terms of the [glossary](AGENTS.md#public-terminology-and-examples)
+- uses the names and terms of the [glossary](docs/changing-mmx/glossary.md)
   and follows the [rules for names that users read](AGENTS.md#names-that-users-read).
 
 ## Where the rules for changes live
 
 | Document | What the document gives you |
 |---|---|
-| [`AGENTS.md`](AGENTS.md) | MMX's glossary and the rules for names, for people and coding agents alike |
+| [`AGENTS.md`](AGENTS.md) | The rules for names, compatibility between releases, and links to the guides, for people and coding agents alike |
+| [Glossary](docs/changing-mmx/glossary.md) | MMX's public terms and their exact meanings |
 | [Documentation map](docs/changing-mmx/documentation-map.md) | Which document owns each fact, and what else to update when something changes |
 | [Implementation rules](docs/changing-mmx/implementation-rules.md) | The rules for MMX's own code |
 | [Testing guide](docs/changing-mmx/testing.md) | How to run the tests, and which tests a change needs |
