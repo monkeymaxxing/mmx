@@ -278,28 +278,28 @@ checks the changes. These parts of MMX are made for that:
 - `--json` and `--non-interactive` give the agent structured results and no
   prompts, so the agent doesn't have to parse output written for people.
 
-### Your agent can write a missing module
+### Your agent can write a custom module
 
-About 70 **core modules** are built into MMX and cover everyday work:
+More than 90 **built-in modules** ship with MMX and cover everyday work:
 packages, files, templates, accounts, services and timers, firewalls,
-containers, databases, certificates, and network files. Another 22
-**official extra modules** ship with MMX for less common tools, such as ZFS,
-LVM, RabbitMQ, and pgBackRest. The [module pages](docs/reference/modules/README.md)
-list every module of both kinds.
+containers, databases, certificates, and network files, plus less common tools
+such as ZFS, LVM, RabbitMQ, and pgBackRest. The
+[module pages](docs/reference/modules/README.md) list all of them.
 
-When no module fits, your agent can write one for your project in [Starlark](https://github.com/bazelbuild/starlark),
-a language that reads like Python. The module goes in your project's
-`external_modules/` directory. It reads and changes a node through the same
-functions that the core modules use. Your module gets these with no extra
-code:
+When no built-in module fits, your agent can write a **custom module** for your
+project in [Starlark](https://github.com/bazelbuild/starlark), a language that
+reads like Python, or as an executable in any language. The custom module goes
+in your project's `external_modules/` directory. A Starlark custom module reads
+and changes a node through the same functions that the built-in modules use, so
+it gets these with no extra code:
 
-- In a dryrun, your module only reports what it would change.
-- A run reports what your module changed, with file differences.
-- `mmx validate` checks each use of your module against the inputs that the
-  module declares.
+- In a dryrun, your custom module only reports what it would change.
+- A run reports what your custom module changed, with file differences.
+- `mmx validate` checks each use of your custom module against the inputs that
+  the module declares.
 
 MMX has no shared collection of roles or modules to download. Your
-project's modules live in your project's repository.
+project's custom modules live in your project's repository.
 [Write your own module](docs/how-to/write-your-own-module.md) is the guide your agent follows.
 
 ### Ruthlessly simple
@@ -602,9 +602,9 @@ before moving on. Use one server first, then the rest.
   work can't be checked yet. Neither is an error, but your screen may show a non-zero exit code as an error. Before the first dryrun, tell the person that, and
   report the dryrun by its summary lines, not its exit code.
 - Look up each module with `mmx describe-module NAME` before using it. Use a
-  core module when one fits. Use `shell` for a short command.
-- When no module fits and a short `shell` command is not enough, write a
-  module for the project, following
+  built-in module when one fits. Use `shell` for a short command.
+- When no built-in module fits and a short `shell` command is not enough, write
+  a custom module for the project, following
   [Write your own module](docs/how-to/write-your-own-module.md). Test the module on one
   server: a dryrun, a run, and a second run that changes nothing.
 - Never put a secret's value in a YAML file, a command line, or the chat.

@@ -26,10 +26,11 @@ the page is about writing a module.
 - A **node** is a server that MMX manages. A **playbook** in `playbooks/`
   lists **fleet stages**. Each fleet stage picks nodes, and each of those
   nodes runs the fleet stage's **node tasks**, in order.
-- A **module** is the code that does the work of one node task. A **module
-  of the project's own** is a directory in the project's
-  `external_modules/`, named after the module.
-- A **Starlark script** is the usual kind of module of the project's own:
+- A **module** is the code that does the work of one node task. A **custom
+  module** (which MMX's command output also calls a **module of the project's
+  own**) is a directory in the project's `external_modules/`, named after the
+  module.
+- A **Starlark script** is the usual kind of custom module:
   `module.star`, in [Starlark](https://github.com/google/starlark-go/blob/master/doc/spec.md),
   a small language that reads like Python.
 - A **primitive** is a function that MMX gives the script to read or
