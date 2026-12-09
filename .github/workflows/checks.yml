@@ -7,12 +7,9 @@ on:
 permissions: {}
 
 jobs:
-  tests:
-    name: Go tests on ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.os }}
+  linux-tests:
+    name: Go tests on ubuntu-24.04
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -28,19 +25,9 @@ jobs:
       - name: Confirm the pinned Go toolchain
         shell: bash
         run: test "$(go env GOVERSION)" = "$(awk '$1 == "toolchain" {print $2}' go.mod)"
-      - if: runner.os == 'Linux'
-        run: go test ./...
-      # internal/engine runs only on Linux nodes, and the Linux job tests it.
-      # Its tests start stand-in programs thousands of times, which takes over
-      # 30 minutes on a GitHub macOS runner. The controller package's tests
-      # run node jobs too and take about 22 minutes there.
-      - if: runner.os == 'macOS'
-        shell: bash
-        run: go test -timeout 45m $(go list ./... | grep -v '^mmx/internal/engine$')
-      - if: runner.os == 'Linux'
-        run: go vet ./...
-      - if: runner.os == 'Linux'
-        name: Check formatting of MMX Go code
+      - run: go test ./...
+      - run: go vet ./...
+      - name: Check formatting of MMX Go code
         shell: bash
         run: |
           unformatted=$(gofmt -l cmd internal docs examples tests)
@@ -48,8 +35,90 @@ jobs:
             printf '%s\n' "$unformatted"
             exit 1
           fi
-      - if: runner.os == 'Linux'
-        run: python3 -m unittest discover -s tests/integration -p 'test_*.py' -v
+      - run: python3 -m unittest discover -s tests/integration -p 'test_*.py' -v
+
+  macos-tests:
+    name: Go tests on macos-15 (other packages)
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        env:
+          GOTOOLCHAIN: auto # Read the toolchain directive, even if the runner sets local.
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Confirm the pinned Go toolchain
+        shell: bash
+        run: test "$(go env GOVERSION)" = "$(awk '$1 == "toolchain" {print $2}' go.mod)"
+      # internal/engine runs only on Linux nodes, and the Linux job tests it.
+      # Its tests start stand-in programs thousands of times, which takes over
+      # 30 minutes on a GitHub macOS runner. internal/controller runs in its own
+      # sharded macOS job below.
+      - shell: bash
+        run: go test -timeout 30m $(go list ./... | grep -v -E '^mmx/internal/(engine|controller)$')
+
+  macos-controller-tests:
+    name: Go tests on macos-15 (controller shard ${{ matrix.shard }}/3)
+    runs-on: macos-15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        env:
+          GOTOOLCHAIN: auto # Read the toolchain directive, even if the runner sets local.
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Confirm the pinned Go toolchain
+        shell: bash
+        run: test "$(go env GOVERSION)" = "$(awk '$1 == "toolchain" {print $2}' go.mod)"
+      - name: Run shard ${{ matrix.shard }}/3 of internal/controller
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: 3
+        shell: python3 {0}
+        run: |
+          import os, re, subprocess, sys
+
+          shard_index = int(os.environ["SHARD_INDEX"])
+          shard_total = int(os.environ["SHARD_TOTAL"])
+          listed = subprocess.run(
+              ["go", "test", "-list", ".", "./internal/controller"],
+              text=True,
+              capture_output=True,
+              check=True,
+          )
+          tests = [
+              line.strip()
+              for line in listed.stdout.splitlines()
+              if re.fullmatch(r"(Test|Example)[A-Za-z0-9_]*", line.strip())
+          ]
+          if not tests:
+              print("No tests matched in ./internal/controller.", file=sys.stderr)
+              sys.exit(1)
+          # go test -list emits tests in source-file order, so round-robin
+          # spreads each file's sequential and parallel tests across shards.
+          shard_tests = tests[shard_index - 1 :: shard_total]
+          if not shard_tests:
+              print(f"Shard {shard_index}/{shard_total} received no tests.", file=sys.stderr)
+              sys.exit(1)
+
+          print(f"Running {len(shard_tests)} of {len(tests)} controller tests in shard {shard_index}/{shard_total}", flush=True)
+          pattern = "^(" + "|".join(shard_tests) + ")$"
+          proc = subprocess.run(["go", "test", "-timeout", "30m", "-run", pattern, "./internal/controller"])
+          sys.exit(proc.returncode)
 
   release-matrix:
     name: Build every controller platform
