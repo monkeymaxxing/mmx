@@ -931,7 +931,7 @@ official_extra_modules/
   versions, `mmx` refuses to run. The error names the official extra modules'
   release version and the `mmx` program's version:
   `the official extra modules in /usr/local/lib/mmx/official_extra_modules
-  were shipped with MMX 0.1.0, but the mmx program is version 0.2.0;
+  were shipped with MMX 0.1.0, but the mmx program is version 0.1.1;
   reinstall the mmx program and official_extra_modules/ from a single MMX
   release`. Comparing
   `shipped_with_mmx_version` with the `mmx` program's version is the only
