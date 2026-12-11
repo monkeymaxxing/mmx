@@ -1,3 +1,5 @@
+<p><img src="docs/assets/logo.png" alt="" width="112"></p>
+
 # MMX
 
 **Agent-first server configuration, maxxed for monkey/human understanding.**
