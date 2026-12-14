@@ -125,7 +125,7 @@ def main():
         assert key_result(again, 'legacy_key')['public_key'] == legacy
         assert all(e['response']['change'] == 'unchanged' for e in again['entries']), again
         assert entry(run('dryrun', 0), 'create_backup_key')['outputs']['backup_public_key'] == public
-        human = mmx_command('run', 'backup_access', expected=(0,)).stdout
+        human = mmx_command('run', 'backup_access', '--show-unchanged', expected=(0,)).stdout
         assert f'public_key: {public}' in human, human
         assert accepted().count(identity(public)) == 1 and private_sha() == sums
         mark('an unchanged rerun and dryrun return the same public_key and change nothing on either node')

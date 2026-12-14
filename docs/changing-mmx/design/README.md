@@ -203,8 +203,9 @@ When automatic aggregation increases, explain it once and show how to restore
 individual results. Save run output as work proceeds so terminal scrollback is
 never the only copy. Large requested diffs get a bounded preview and an obvious
 full-output override. Users can redisplay saved results without deploying again.
-
-**Normality compresses. Exceptions expand.**
+Default text output shows failures, changes, explicit `show` values, and an
+aligned per-server recap, hiding unchanged and skipped node tasks until
+`--show-unchanged` or a `--task` filter requests them.
 
 The [workflow contract](workflow.md#human-output-is-a-view-of-structured-results)
 owns presentation controls, saved history, diffs, and agent interaction.
@@ -342,9 +343,9 @@ Node job worker process:  lock -> inspect and change resources -> activate -> cl
 - Take secrets from environment variables or a shared-passphrase age vault kept
   in version control, and deliver each node only what it uses. The inventory's
   SSH and sudo passwords are ordinary secret references.
-- Keep output small for normal results and detailed for exceptions, save
-  structured history, and make `mmx results` easy for humans and agents to query.
-  **Normality compresses. Exceptions expand.**
+- Keep default text output short when nothing changed and detailed when
+  something changes or fails, save structured history, and make `mmx results`
+  easy for humans and agents to query.
 
 ## Release plan
 

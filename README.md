@@ -180,31 +180,41 @@ server it only copies MMX's own program, as [First run](#first-run) says.
 Part of its output:
 
 ```text
-  set_up_nginx / web01 / install_nginx: succeeded, unchanged
-  set_up_nginx / web01 / shop_site/changes/write_site_file: would update "/etc/nginx/conf.d/shop.conf"
-    --- before
-    +++ after
-    @@ -1,4 +1,5 @@
-     server {
-       listen 8080;
-    +  server_name shop.example.com;
-       root /srv/shop/public;
-     }
-  set_up_nginx / web01 / shop_site/activate/reload_nginx: succeeded, would_change — tracked input /etc/nginx/conf.d/shop.conf changed after the service last started or reloaded
+WOULD CHANGE
+
+  set_up_nginx  [web01]
+    • shop_site/changes/write_site_file
+        would update "/etc/nginx/conf.d/shop.conf"
+          104 bytes, permissions_mode 0644, uid 0, gid 0 -> 136 bytes, permissions_mode 0644, uid 0, gid 0
+          --- before
+          +++ after
+          @@ -1,4 +1,5 @@
+           server {
+             listen 8080;
+          +  server_name shop.example.com;
+             root /srv/shop/public;
+           }
+    • shop_site/activate/reload_nginx — tracked input /etc/nginx/conf.d/shop.conf changed after the service last started or reloaded
+
+RECAP
+
+  web01   succeeded   2 would change   2 unchanged   0 failed
 ```
 
-The last line says that MMX would reload nginx, because the site file
-changed.
+The second item under `WOULD CHANGE` says that MMX would reload nginx, because
+the site file changed; unchanged tasks are counted in `RECAP` without cluttering
+the list.
 
 `mmx run set_up_web_servers` then updates the file and reloads nginx on
 each node in the group. The nodes work at the same time, and the output
-shows each failure in full. Run the playbook again, and every node task
-reports `unchanged`:
+shows each failure in full. Run the playbook again, and nothing changes:
 
 ```text
-  set_up_nginx / web01 / install_nginx: succeeded, unchanged
-  set_up_nginx / web01 / shop_site/changes/write_site_file: succeeded, unchanged
-  set_up_nginx / web01 / shop_site/activate/reload_nginx: succeeded, unchanged
+No changes.
+
+RECAP
+
+  web01   succeeded   4 unchanged   0 failed
 ```
 
 [The whole project](#the-whole-project) shows the other two files this

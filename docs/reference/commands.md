@@ -63,7 +63,7 @@ $ mmx dryrun set_up_web_servers --node web01
 mmx: dryrun does not accept --node; narrow the selected nodes with --limit
 ```
 
-`--diff`, `--output`, `--non-interactive`, and `--vault-password-file`
+`--diff`, `--output`, `--show-unchanged`, `--non-interactive`, and `--vault-password-file`
 are accepted by each of these commands and change nothing where they
 don't apply. A flag may come before or after the playbook name or run ID.
 A command takes a playbook as a name, never as a path: `mmx run
@@ -74,7 +74,8 @@ A flag's value goes after a space or after `=`: `--output summary` and
 | Flag | Used by | What the flag does |
 | --- | --- | --- |
 | `--json` | Each command that has a [JSON](#json-output) entry below | Prints one JSON object on standard output instead of text, and asks no question. |
-| `--output auto\|nodes\|summary` | `nodes`, `dryrun`, `run`, `resume`, `run-command`, `status`, `stop`, `results`, `check-one-time-playbooks` | Chooses the text view: see [`--output`](#--output). |
+| `--output auto\|nodes\|summary` | `nodes`, `dryrun`, `run`, `resume`, `run-command`, `status`, `stop`, `results`, `check-one-time-playbooks` | Chooses how nodes are grouped in text output: see [`--output`](#--output). |
+| `--show-unchanged` | `dryrun`, `run`, `resume`, `run-command`, `status`, `stop`, `results` | Also shows unchanged and skipped node tasks, zero-change directory checks, and unselected fleet stages in text output. `mmx results --task` enables this automatically for matching tasks. |
 | `--diff`, `--diff=all` | `dryrun`, `run`, `resume`, `status`, `stop`, `results` | Adds each file's difference: see [`--diff`](#--diff). |
 | `--non-interactive` | Each command that connects to nodes or unlocks the vault, and `mmx secrets` | Asks no question: see [`--non-interactive`](#--non-interactive). |
 | `--vault-password-file PATH` | Each command that unlocks the vault, and `mmx secrets` | Reads the vault passphrase from the file `PATH` on the controller machine. An empty `PATH` is refused: `--vault-password-file requires a nonempty path`. [Unlocking the vault](secrets.md#unlocking-the-vault) lists the other ways. |
@@ -100,15 +101,20 @@ not changed by it.
 | Value | What the text shows |
 | --- | --- |
 | `auto` (default) | `nodes` when the command selects up to ten nodes, `summary` for more. MMX chooses once, when the command starts. When some nodes are known only during the run, MMX counts the nodes that could be selected: the nodes that `--limit` keeps, or the whole inventory. |
-| `nodes` | Each node on its own lines, and, while the work runs, what each active node is doing. |
-| `summary` | Nodes with the same result on one line, with their count and names, such as `set_up_nginx / 2 nodes [web01, web02]: succeeded`. Different failures and different changes stay on separate lines. |
+| `nodes` | Each node on its own lines. |
+| `summary` | Nodes with the same result grouped together, with their count and names, such as `2 nodes [web01, web02]`. Different failures and different changes stay separate. |
 
-The view's line, such as
-`Output: nodes (change with --output=nodes or --output=summary)`, appears
-once in each command's output. A node task's failure shows its nonzero
-exit code and its captured output; a stream that was cut short ends with a
-marker that says so. Values that a playbook prints with `show` appear in
-both views.
+By default, text output shows failures, changes, explicit `show` values,
+`run-command` output, and an aligned `RECAP` table at the bottom. Unchanged
+and skipped node tasks, zero-change directory summaries, and unselected fleet
+stage lists are hidden unless you pass `--show-unchanged` (or filter a saved
+run with `mmx results --task`). A node task's failure shows its nonzero exit
+code and its captured output; a stream that was cut short ends with a marker
+that says so. Values that a playbook prints with `show` appear in both views.
+
+When standard output or standard error is an interactive terminal, MMX applies
+ANSI colors to headings, statuses, and diff lines unless `NO_COLOR` is set or
+`TERM=dumb`. Piped or captured output is plain text.
 
 `mmx nodes` and `mmx check-one-time-playbooks` use `--output` in their own
 way: see their entries.
@@ -987,69 +993,60 @@ the results:
 mmx run set_up_web_servers > run.out 2> run.err
 ```
 
-`run.err`, the lines written while the run worked:
-
-```text
-Run 2ef17ec3
-Project: mmx_example   Playbook: set_up_web_servers
-Inventory: example (1 node)   Selected: 1 node
-Output: nodes (change with --output=nodes or --output=summary)
-Progress: 1 not started
-203.0.113.11: setting up MMX through verified SSH
-Progress: 1 running
-  set_up_nginx / web01: connecting
-Progress: 1 running
-  set_up_nginx / web01: running
-Progress: 1 running
-  set_up_nginx / web01: running (install_nginx)
-Progress: 1 running
-  set_up_nginx / web01: running (write_home_page)
-```
+`run.err` stays quiet when standard error is redirected to a file or pipe,
+receiving only setup notices (such as `203.0.113.11: setting up MMX through
+verified SSH`), Ctrl-C messages, and errors. On an interactive terminal,
+standard error prints the run header, streams change and failure milestones as
+node jobs finish, and updates a single in-place status line that clears before
+the final report.
 
 `run.out`, the results:
 
 ```text
-web01: 5 node tasks changed (install_nginx, create_site_directory, write_home_page, shop_site/changes/write_site_file, shop_site/activate/reload_nginx). 1 unchanged. 0 failed.
-set_up_nginx / web01: succeeded
-  set_up_nginx / web01 / install_nginx: succeeded, changed
-    [{"name":"nginx-common","to":"1.26.3-3+deb13u10"},{"name":"nginx","to":"1.26.3-3+deb13u10"}]
-  set_up_nginx / web01 / create_site_directory: succeeded, changed
-  set_up_nginx / web01 / create_site_directory: directory "/srv/shop/public"
-    checked 1 directories and 0 files; 1 metadata updates
-    created the missing parent directories /srv/shop, owner root, permissions_mode 0755
-  set_up_nginx / web01 / write_home_page: succeeded, changed
-  set_up_nginx / web01 / write_home_page: created "/srv/shop/public/index.html"
-    absent -> 14 bytes, permissions_mode 0644, uid 0, gid 0
-  set_up_nginx / web01 / shop_site/changes/write_site_file: succeeded, changed
-  set_up_nginx / web01 / shop_site/changes/write_site_file: created "/etc/nginx/conf.d/shop.conf"
-    absent -> 51 bytes, permissions_mode 0644, uid 0, gid 0
-  set_up_nginx / web01 / shop_site/activate/reload_nginx: succeeded, changed — service was not running; started
-  set_up_nginx / web01 / shop_site/verify/check_home_page: succeeded, unchanged
-  set_up_nginx / web01 / shop_site: succeeded, changed
-Run 2ef17ec3: succeeded
-1 finished
+Run 2ef17ec3 — set_up_web_servers (mmx_example)
+Inventory: example (1 node)
+
+CHANGED
+
+  set_up_nginx  [web01]
+    • install_nginx
+        [{"name":"nginx-common","to":"1.26.3-3+deb13u10"},{"name":"nginx","to":"1.26.3-3+deb13u10"}]
+    • create_site_directory
+        directory "/srv/shop/public"
+          checked 1 directories and 0 files; 1 metadata updates
+          created the missing parent directories /srv/shop, owner root, permissions_mode 0755
+    • write_home_page
+        created "/srv/shop/public/index.html"
+          absent -> 14 bytes, permissions_mode 0644, uid 0, gid 0
+    • shop_site/changes/write_site_file
+        created "/etc/nginx/conf.d/shop.conf"
+          absent -> 51 bytes, permissions_mode 0644, uid 0, gid 0
+    • shop_site/activate/reload_nginx — service was not running; started
+
+RECAP
+
+  web01   succeeded   5 changed   1 unchanged   0 failed
+
+Run 2ef17ec3: succeeded (nodes: 1 finished)
 Saved: /home/you/shop/.mmx/runs/20261115T083232.111676617-2ef17ec3ca73fefe
+Show all tasks: mmx results 2ef17ec3 --show-unchanged
 ```
 
-The results start with one summary line for each server: the node tasks
-that changed, or in a dryrun would change, by name, and then how many
-node tasks may change, were not checked yet, were unchanged, skipped, not
-finished, and failed. A count of zero is left out, except the failed
-count. A list of more than five names ends with `and N more`. A fleet
-stage that failed or did not finish outside its node tasks, such as on a
-server that MMX could not reach, is named as `fleet stage NAME`. With
-`--output=summary`, servers with the same summary share one line, such
-as `2 nodes [web01, web02]: 2 node tasks unchanged. 0 failed.` The lines
-for each fleet stage and node task follow. `--json` has no summary lines.
+The report organizes outcomes into sections (`FAILED`, `RESTORES`, `CHANGED`
+or `WOULD CHANGE`, `OUTPUT`, and `RECAP`), grouping tasks under
+`fleet_stage  [node]`. Unchanged and skipped node tasks are counted in `RECAP`
+and omitted from the detail list unless `--show-unchanged` is set. A fleet
+stage that failed or did not finish outside its node tasks, such as on a server
+that MMX could not reach, is named in `RECAP` as `(fleet stage NAME)`. With
+`--output=summary`, servers with the same recap row share one line, such as
+`2 nodes [web01, web02]   succeeded   2 unchanged   0 failed`. `--json` has no
+summary lines.
 
 These lines go to standard error:
 
-- The first lines: `Run` with the short run ID; the project, playbook,
-  inventory, limit, and number of selected nodes; and the output view.
-- The `Progress:` lines, and, with `--output=nodes`, a line under each for
-  every node that has work in progress: `connecting`, `running` with the
-  current node task, `transferring files`, `node is rebooting`,
-  `stop unconfirmed`, or `unconfirmed; work may still be running`.
+- On an interactive terminal: the run header (`Run <id> — <playbook> (<project>)`),
+  live change/failure milestones, and the in-place status line (cleared before
+  the final report).
 - Lines about setting MMX up, such as
   `203.0.113.11: setting up MMX through verified SSH`.
 - `Selected run ...`, when `results`, `status`, `stop`, or `resume` picks
@@ -1065,31 +1062,28 @@ hold terminal control characters, such as the escape character that starts
 a command to move the cursor or to write to the clipboard. The text output
 shows every control character except newline and tab as a visible escape,
 such as `\x1b` or `\u009b`, and every byte that is not valid UTF-8 as
-`\x` and its two-digit value. `--json` carries the exact text.
+`\x` and its two-digit value, even when interactive terminal color is enabled.
+`--json` carries the exact text.
 
 ### Progress lines in captured output
 
-A `Progress:` line counts the selected nodes by state, such as
-`Progress: 1 finished · 1 running · 1 not started`. The states are
-`finished`, `running`, `failed`, `blocked`, `stopped partway through`,
-`waiting`, `not started`, and `unconfirmed`. The line adds
-`more fleet stages awaiting node or loop item selection` while some fleet
-stage's nodes are not known yet.
+When standard error is an interactive terminal, MMX updates a single status
+line in place as nodes run and streams one-line milestones as fleet stages
+report changes or failures, clearing the status line before printing the final
+report.
 
-MMX writes a new `Progress:` line when the counts or the node lines under
-it change, at most once a second. MMX doesn't rewrite a line in place, so
-a file or a pipe that captures standard error keeps every progress line,
-in order, as plain text. A long run may write many of them. To keep only
-the results, send standard error elsewhere, such as
-`mmx run set_up_web_servers 2> /dev/null`, or use `--json`.
+When standard error is redirected to a pipe or file (including automation
+runners), MMX emits no polling progress lines so captured output contains only
+the clean report (plus any setup notices, Ctrl-C messages, or errors).
 
-With `--json`, MMX writes no `Run`, `Progress:`, or `Selected run` lines.
+With `--json`, MMX writes no `Run`, progress, or `Selected run` lines.
 Standard error can still get the lines about setting MMX up, questions,
 the messages after Ctrl-C, and errors. Standard output gets only the JSON
 object.
 
 `mmx check-one-time-playbooks` and `mmx complete-one-time-playbook` write
-`Inspecting NAME: ...` lines with the same counts instead.
+`Inspecting NAME: ...` lines on standard error while checking one-time
+playbooks.
 
 ## JSON output
 

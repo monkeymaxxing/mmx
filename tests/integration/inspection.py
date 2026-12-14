@@ -144,7 +144,7 @@ def main():
         project([{'id': 'announce', 'show': 'checking configuration'}, {'id': 'fail', 'retry': False, 'shell': {'script': 'echo common-error >&2; exit 1'}}], 'all')
         failed = invoke('run', expected=1)
         human = invoke('results', failed['id'], '--output=summary', structured=False)
-        assert '2 nodes [app01, app02] / fail: failed' in human and human.count('common-error') == 1
+        assert '2 nodes [app01, app02]' in human and '✗ fail  (failed)' in human and human.count('common-error') == 1, human
         assert 'checking configuration' in human
         mark('matching failures group without hiding the error or explicit show output')
 

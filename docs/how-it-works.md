@@ -259,20 +259,21 @@ SSH key: it works over SSH until the first `mmx run` starts
 Here is the first dryrun of [Get started](get-started.md):
 
 ```text
-Run fbe759f2
-Project: mmx_example   Playbook: example
-Inventory: example (1 node)   Selected: 1 node
-Output: nodes (change with --output=nodes or --output=summary)
-Progress: 1 not started
-Progress: 1 running
-  welcome / web01: connecting
-web01: 1 node task would change (create_example_file). 0 failed.
-welcome / web01: succeeded
-  welcome / web01 / create_example_file: succeeded, would_change
-  welcome / web01 / create_example_file: would create "/etc/mmx-example"
-    absent -> 16 bytes, permissions_mode 0644, uid 0, gid 0
-Run fbe759f2: succeeded
-1 finished
+Dryrun fbe759f2 — example (mmx_example)
+Inventory: example (1 node)
+
+WOULD CHANGE
+
+  welcome  [web01]
+    • create_example_file
+        would create "/etc/mmx-example"
+          absent -> 16 bytes, permissions_mode 0644, uid 0, gid 0
+
+RECAP
+
+  web01   succeeded   1 would change   0 failed
+
+Run fbe759f2: succeeded (nodes: 1 finished)
 Saved: /home/you/shop/.mmx/runs/20261115T035229.429039873-fbe759f2091942e3
 ```
 

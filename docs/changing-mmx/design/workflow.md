@@ -1179,16 +1179,29 @@ note, so that nobody takes one inventory's answer for the whole project's.
 
 ## Human output is a view of structured results
 
-**Normality compresses. Exceptions expand.** For a few nodes, show individual
-outcomes; for a fleet, show counts, exceptions, and grouped changes. JSON always
-keeps individual records.
+Default text output hides unchanged and skipped node tasks, zero-change
+directory checks, wrapper duplicates, and unselected fleet stages so humans and
+coding agents can read what actually changed or failed without wading through
+hundreds of unchanged lines. Pass `--show-unchanged` (or filter with
+`mmx results --task`) to include unchanged and skipped tasks and unselected
+fleet stages. JSON always keeps individual records.
 
 Human commands accept `--output=auto|nodes|summary`. Auto uses `nodes` for up
-to ten selected nodes and `summary` above that, choosing once per command and
-printing how to override it. When the selection depends on earlier results,
-the inventory size is the upper bound. Summary groups identical task outcomes
-with their counts and node names; distinct errors and rendered differences stay
-separate. Live counts refresh about once a second.
+to ten selected nodes and `summary` above that, choosing once per command.
+When the selection depends on earlier results, the inventory size is the upper
+bound. Summary groups identical task outcomes and matching recap rows with
+their counts and node names; distinct errors and rendered differences stay
+separate.
+
+On an interactive terminal, live progress on standard error prints the run
+header once, streams change and failure milestones as node jobs finish, and
+updates a single in-place status line that clears before the final report.
+Interactive terminals also apply ANSI color to headings, statuses, and diff
+lines unless `NO_COLOR` is set or `TERM=dumb`; node-supplied text is escaped
+for terminal control characters before styling so remote output can never
+inject escape sequences. When standard error is not a terminal (such as in a
+pipe or an automation runner), live progress emits no polling lines and standard
+output carries the complete plain-text report.
 
 When a failure policy stops admission, output names the triggering fleet stage and node
 and whether it stopped the fleet stage or the run. Stopped work is never reported as
@@ -1268,26 +1281,29 @@ The first command above, for a `wait_for` node task whose `wait_at_most` is
 
 ```text
 Selected run 20261016T101500.000000000-3f9a2c71d0e4b815, playbook deploy.
-Output: nodes (change with --output=nodes or --output=summary)
-app02: 1 node task failed (check_ready).
-update_app / app02: failed
-  check_ready: wait_for ended after at most 30s: context deadline exceeded; last observation: HTTP status 503; expected 200
-  update_app / app02 / check_ready: failed, unchanged — wait_for ended after at most 30s: context deadline exceeded; last observation: HTTP status 503; expected 200
-    http_status_code: 503
-    response_body: starting
-Run 3f9a2c71: failed
-1 failed
+Run 3f9a2c71 — deploy (shop)
+
+FAILED
+
+  update_app  [app02]
+    ✗ check_ready  (failed) — wait_for ended after at most 30s: context deadline exceeded; last observation: HTTP status 503; expected 200
+        http_status_code: 503
+        response_body: starting
+
+RECAP
+
+  app02   failed   1 failed
+
+Run 3f9a2c71: failed (nodes: 1 failed)
 Saved: /home/barbara/shop/.mmx/runs/20261016T101500.000000000-3f9a2c71d0e4b815
 Inspect:                mmx results 3f9a2c71
 Resume unfinished work: mmx resume 3f9a2c71
 Start a new run:        mmx run deploy
 ```
 
-The line `update_app / app02: failed` is the node job, and the line below it
-is the failure that ended it. The line that starts
-`update_app / app02 / check_ready` is the node task: its status, its change,
-and its reason, followed by the HTTP status and response body it last
-observed. The counts after `Run 3f9a2c71` cover only the records the filters
+The `FAILED` section shows the node job failure and the failing node task with
+its reason, HTTP status, and response body, followed by the `RECAP` table and
+next commands. The counts after `Run 3f9a2c71` cover only the records the filters
 keep. Without `--fleet-stage` and `--task`, the output also lists the later
 fleet stages blocked on `app02` by the `check_ready` failure, each with the
 reason for being blocked.

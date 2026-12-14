@@ -532,7 +532,7 @@ def targeting(workspace, mmx, nodes, remote, project, run, mark):
 
     human = raw("run", "--inventory", "staging", "--output", "nodes")
     assert human.returncode == 0, human.stderr
-    assert "Inventory: staging (1 node)   Selected: 1 node" in human.stderr, human.stderr
+    assert "Inventory: staging (1 node)" in human.stdout, human.stdout
     short = next(line.split()[1].rstrip(":") for line in human.stdout.splitlines() if line.startswith("Run "))
     assert deployed("b") == "v1"
     staging = run("results", 0, short)
@@ -572,8 +572,10 @@ def selection(workspace, mmx, nodes, remote, project, run, mark):
     assert applied["only_fleet_stages"] == ["network"] and {(e["fleet_stage"], e["node"]) for e in applied["entries"]} == {("network", "a")}
     assert created("a") == ["network"] and created("b") == []
     human = raw("run", *only_network)
-    assert human.returncode == 0 and "Only fleet stages: network" in human.stderr, human.stderr
-    assert "  ruby: not selected — left out by --only-fleet-stages" in human.stdout and "  sites: not selected" in human.stdout, human.stdout
+    assert human.returncode == 0 and "Only fleet stages: network" in human.stdout, human.stdout
+    assert "2 not selected (2 excluded by --only-fleet-stages)" in human.stdout, human.stdout
+    human_all = raw("run", "--show-unchanged", *only_network)
+    assert human_all.returncode == 0 and "  ruby: not selected — left out by --only-fleet-stages" in human_all.stdout and "  sites: not selected" in human_all.stdout, human_all.stdout
     rerun = run("run", 0, *only_network)
     assert all(e["response"]["change"] == "unchanged" for e in rerun["entries"])
     assert created("a") == ["network"] and created("b") == []
@@ -701,7 +703,7 @@ def ad_hoc(workspace, mmx, nodes, remote, run, mark):
         remote(h, f"echo {h} > {base}/adhoc-name")
     human = raw("run-command", "--inventory", "targets", "--nodes", "canary,rest", "--output", "summary", "--", "echo", "same", "output")
     assert human.returncode == 0, human.stderr
-    assert "run-command / 2 nodes [a, b] / command: succeeded, changed\n    same output\n" in human.stdout, human.stdout
+    assert "  run-command  2 nodes [a, b]\n    • command\n        same output\n" in human.stdout, human.stdout
     distinct = run("run-command", 0, "--nodes", "all", "--", f"cat {base}/adhoc-name")
     assert {e["node"]: e["response"]["results"][0]["stdout"] for e in distinct["entries"]} == {"a": "a\n", "b": "b\n"}
     mark("mmx run-command runs one command across a node and group union, grouping identical output and keeping distinct output")

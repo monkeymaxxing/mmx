@@ -120,19 +120,24 @@ them, and read what each result and exit code means.
 
 ## What the results mean
 
-The results start with one line for each server, such as:
+The results show what changed (or failed), then end with a `RECAP` table with
+one line for each server, such as:
 
 ```text
-web01: 3 node tasks would change (install_nginx, write_home_page, shop_site/changes/write_site_file). 1 not checked yet: it usually checks what an earlier node task installs or creates; mmx run checks it for real. 2 unchanged. 0 failed.
+RECAP
+
+  web01   succeeded   3 would change   1 not checked yet   2 unchanged   0 failed
+
+  Note: "not checked yet" tasks usually check what earlier node tasks install or create; mmx run checks them for real.
 ```
 
-The line names what would change, or in a run what changed, and counts
-the rest. A count of zero is left out, except the failed count. The
+Unchanged and skipped node tasks are counted in `RECAP` and hidden from the
+detail list by default; pass `--show-unchanged` to display every task. The
 [commands reference](../reference/commands.md#standard-output-and-standard-error)
-lists every part. The lines below it show each node task.
+lists every section.
 
-Each node task gets a status and a change, such as `succeeded,
-would_change`.
+In `mmx results --json` and `--show-unchanged`, each node task records a
+status and a change, such as `succeeded, would_change`:
 
 | Status | Meaning |
 | --- | --- |
@@ -154,13 +159,14 @@ checked until that node task has run. For example, nginx's package creates
 file in that directory as `not_checked`, and names `install_nginx`:
 
 ```text
-set_up_nginx / web01 / shop_site/changes/write_site_file: not_checked, unknown — the parent directory /etc/nginx/conf.d does not exist; create it with an earlier directory node task. The earlier node task install_nginx would change this node first and may provide what is missing; if the run then succeeds, change nothing.
+  set_up_nginx  [web01]
+    • shop_site/changes/write_site_file  (not checked yet) — the parent directory /etc/nginx/conf.d does not exist; create it with an earlier directory node task. The earlier node task install_nginx would change this node first and may provide what is missing; if the run then succeeds, change nothing.
 ```
 
 If the run then succeeds, the playbook is right as it is.
 
-The server's summary line counts such node tasks as `not checked yet`,
-and says why such work is normal on a new server.
+The `RECAP` counts such node tasks as `not checked yet`,
+and prints a note beneath the table explaining why such work is normal on a new server.
 A `shell` check whose program is not installed yet says
 `shell command exited with code 127: bash could not find a command in it, usually because its program is not installed yet`.
 

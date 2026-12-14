@@ -3,69 +3,42 @@ package main
 import (
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 
 	"mmx/internal/controller"
 	"mmx/internal/protocol"
 )
 
-// shownNames is how many names a summary line lists before "and N more".
-// Five keep the line short and still name the usual handful of changes;
-// the detail lines below the summary name every node task.
-const shownNames = 5
-
-// serverSummary is what happened to one server's node tasks in a run or a
-// dryrun, across its fleet stages. Lists hold names; the other fields count.
+// serverSummary aggregates one node's outcomes across all of its fleet stages.
 type serverSummary struct {
-	changed    []string // changed, or in a dryrun would change
-	mayChange  []string // the module could not tell, such as a shell task without a dryrun command
-	notChecked int      // a dryrun could not check them before earlier node tasks run
-	unchanged  int
-	skipped    int
-	unfinished []string // node tasks, or fleet stages, that have not finished
-	failed     []string // node tasks, or fleet stages that failed outside a node task
+	status          string
+	begun           bool
+	changed         int
+	mayChange       int
+	notChecked      int
+	unchanged       int
+	skipped         int
+	unfinished      int
+	failed          int
+	stageFailed     []string // fleet stages that failed outside a node task
+	stageUnfinished []string // fleet stages that did not finish outside a node task
 }
 
-// summarizeServers writes one line for each server, before the detail lines:
-// what changed or would change, by name, and how many node tasks were
-// unchanged and failed. Servers whose lines are the same share one line when
-// grouped.
-func summarizeServers(w io.Writer, r *controller.Run, grouped bool) {
-	var order []string
-	byServer := map[string]*serverSummary{}
-	for _, en := range r.OrderedEntries() {
-		s := byServer[en.Node]
-		if s == nil {
-			s = &serverSummary{}
-			byServer[en.Node] = s
-			order = append(order, en.Node)
-		}
-		s.add(en)
-	}
-	type line struct {
-		text  string
-		nodes []string
-	}
-	var lines []line
-	indices := map[string]int{}
-	for _, node := range order {
-		text := byServer[node].text(r.Dryrun)
-		if i, ok := indices[text]; grouped && ok {
-			lines[i].nodes = append(lines[i].nodes, node)
-			continue
-		}
-		indices[text] = len(lines)
-		lines = append(lines, line{text, []string{node}})
-	}
-	for _, l := range lines {
-		fmt.Fprintf(w, "%s: %s\n", nodeLabel(l.nodes, grouped), l.text)
-	}
-}
-
-// add counts one fleet stage's node tasks on the server. A node task block
-// or role call is counted through the node tasks inside it, so that no work
-// counts twice.
+// add counts one fleet stage's node tasks on the server. A node task block,
+// role call, or loop parent is counted through the node tasks inside it so
+// no work is counted twice.
 func (s *serverSummary) add(en controller.Entry) {
+	status := en.Response.Status
+	if en.NodeJobAttempt > 0 || en.JobID != "" || len(en.Response.Results) > 0 || protocol.Completed(status) {
+		s.begun = true
+	} else if !protocol.Failure(status) && !protocol.Uncertain(status) {
+		status = "pending"
+	}
+	if s.status == "" || protocol.Rank(status) > protocol.Rank(s.status) {
+		s.status = status
+	}
+
 	results := en.Response.Results
 	taskFailed, taskUnfinished := false, false
 	for _, result := range results {
@@ -74,15 +47,17 @@ func (s *serverSummary) add(en controller.Entry) {
 		}
 		switch {
 		case protocol.Failure(result.Status):
-			s.failed, taskFailed = append(s.failed, result.Task), true
+			s.failed++
+			taskFailed = true
 		case result.Status == "not_checked" || hasItemNotChecked(result.Items):
 			s.notChecked++
 		case !protocol.Completed(result.Status):
-			s.unfinished, taskUnfinished = append(s.unfinished, result.Task), true
+			s.unfinished++
+			taskUnfinished = true
 		case result.Change == "changed" || result.Change == "would_change":
-			s.changed = append(s.changed, result.Task)
+			s.changed++
 		case result.Change == "unknown":
-			s.mayChange = append(s.mayChange, result.Task)
+			s.mayChange++
 		case result.Status == "skipped":
 			s.skipped++
 		default:
@@ -91,20 +66,43 @@ func (s *serverSummary) add(en controller.Entry) {
 	}
 	// A fleet stage can fail or stop outside its node tasks, such as when
 	// MMX cannot reach the server.
-	status := en.Response.Status
 	switch {
-	case protocol.Failure(status) && !taskFailed:
-		s.failed = append(s.failed, "fleet stage "+en.FleetStage)
-	case !protocol.Completed(status) && !protocol.Failure(status) && !taskUnfinished:
-		s.unfinished = append(s.unfinished, "fleet stage "+en.FleetStage)
+	case protocol.Failure(en.Response.Status) && !taskFailed:
+		s.failed++
+		s.stageFailed = append(s.stageFailed, en.FleetStage)
+	case !protocol.Completed(en.Response.Status) && !protocol.Failure(en.Response.Status) && !taskUnfinished:
+		s.unfinished++
+		s.stageUnfinished = append(s.stageUnfinished, en.FleetStage)
 	}
 }
 
-// wrapsOthers reports a node task block or role call: a result whose name
-// starts the names of the node tasks inside it.
+func (s *serverSummary) state(r *controller.Run) string {
+	switch {
+	case s.status == "" || protocol.Completed(s.status):
+		return "succeeded"
+	case protocol.Unconfirmed(s.status):
+		return "unconfirmed"
+	case protocol.Uncertain(s.status):
+		return "running"
+	case protocol.Failure(s.status):
+		return s.status // failed or blocked
+	case protocol.Terminal(s.status) || s.begun && (protocol.Terminal(r.Status) || r.StopRequested):
+		return "stopped"
+	case !s.begun:
+		return "not started"
+	default:
+		return "waiting"
+	}
+}
+
+// wrapsOthers reports a node task block, role call, or loop parent: a result
+// whose task path prefixes the flattened child results inside it.
 func wrapsOthers(task string, results []protocol.Result) bool {
+	if task == "" {
+		return false
+	}
 	for _, other := range results {
-		if strings.HasPrefix(other.Task, task+"/") {
+		if strings.HasPrefix(other.Task, task+"/") || strings.HasPrefix(other.Task, task+"[") {
 			return true
 		}
 	}
@@ -120,70 +118,279 @@ func hasItemNotChecked(items []protocol.Result) bool {
 	return false
 }
 
-// text is the summary after the server's name, such as "3 node tasks would
-// change (install_nginx, ...). 5 unchanged. 0 failed." A part whose count is
-// zero is left out, except the failed count. The first part that counts
-// node tasks says "node tasks".
-func (s *serverSummary) text(dryrun bool) string {
+type recapRow struct {
+	label     string
+	state     string
+	summary   *serverSummary
+	plainKey  string
+	nodes     []string
+	dryrun    bool
+}
+
+func (s *serverSummary) plainMetrics(dryrun bool) string {
 	var parts []string
-	part := func(count int, what, names string, countsNodeTasks bool) {
-		number := fmt.Sprint(count)
-		if len(parts) == 0 && countsNodeTasks {
-			number += " node tasks"
-			if count == 1 {
-				number = "1 node task"
-			}
-		}
-		parts = append(parts, number+" "+what+names)
-	}
-	changed, mayChange := "changed", "may have changed"
+	changedLabel, mayLabel := "changed", "may have changed"
 	if dryrun {
-		changed, mayChange = "would change", "may change"
+		changedLabel, mayLabel = "would change", "may change"
 	}
-	if n := len(s.changed); n > 0 {
-		part(n, changed, listNames(s.changed), true)
+	if s.changed > 0 {
+		parts = append(parts, fmt.Sprintf("%d %s", s.changed, changedLabel))
 	}
-	if n := len(s.mayChange); n > 0 {
-		part(n, mayChange, listNames(s.mayChange), true)
+	if s.mayChange > 0 {
+		parts = append(parts, fmt.Sprintf("%d %s", s.mayChange, mayLabel))
 	}
-	switch {
-	case s.notChecked == 1:
-		part(1, "not checked yet", ": it usually checks what an earlier node task installs or creates; mmx run checks it for real", true)
-	case s.notChecked > 1:
-		part(s.notChecked, "not checked yet", ": they usually check what earlier node tasks install or create; mmx run checks them for real", true)
+	if s.notChecked > 0 {
+		parts = append(parts, fmt.Sprintf("%d not checked yet", s.notChecked))
 	}
 	if s.unchanged > 0 {
-		part(s.unchanged, "unchanged", "", true)
+		parts = append(parts, fmt.Sprintf("%d unchanged", s.unchanged))
 	}
 	if s.skipped > 0 {
-		part(s.skipped, "skipped", "", true)
+		parts = append(parts, fmt.Sprintf("%d skipped", s.skipped))
 	}
-	if n := len(s.unfinished); n > 0 {
-		part(n, "not finished", listNames(s.unfinished), !namesFleetStage(s.unfinished))
+	if s.unfinished > 0 {
+		part := fmt.Sprintf("%d not finished", s.unfinished)
+		if len(s.stageUnfinished) > 0 {
+			part += " (fleet stage " + strings.Join(s.stageUnfinished, ", ") + ")"
+		}
+		parts = append(parts, part)
 	}
-	part(len(s.failed), "failed", listNames(s.failed), !namesFleetStage(s.failed))
-	return strings.Join(parts, ". ") + "."
+	failPart := fmt.Sprintf("%d failed", s.failed)
+	if len(s.stageFailed) > 0 {
+		failPart += " (fleet stage " + strings.Join(s.stageFailed, ", ") + ")"
+	}
+	parts = append(parts, failPart)
+	return strings.Join(parts, "   ")
 }
 
-// namesFleetStage reports a list that names a fleet stage, not only node
-// tasks, so its count is not a count of node tasks.
-func namesFleetStage(names []string) bool {
-	for _, name := range names {
-		if strings.HasPrefix(name, "fleet stage ") {
-			return true
+func (s *serverSummary) styledMetrics(dryrun bool, st style) string {
+	var parts []string
+	changedLabel, mayLabel := "changed", "may have changed"
+	if dryrun {
+		changedLabel, mayLabel = "would change", "may change"
+	}
+	if s.changed > 0 {
+		parts = append(parts, st.changed(fmt.Sprintf("%d %s", s.changed, changedLabel)))
+	}
+	if s.mayChange > 0 {
+		parts = append(parts, st.changed(fmt.Sprintf("%d %s", s.mayChange, mayLabel)))
+	}
+	if s.notChecked > 0 {
+		parts = append(parts, st.dim(fmt.Sprintf("%d not checked yet", s.notChecked)))
+	}
+	if s.unchanged > 0 {
+		parts = append(parts, st.dim(fmt.Sprintf("%d unchanged", s.unchanged)))
+	}
+	if s.skipped > 0 {
+		parts = append(parts, st.dim(fmt.Sprintf("%d skipped", s.skipped)))
+	}
+	if s.unfinished > 0 {
+		part := fmt.Sprintf("%d not finished", s.unfinished)
+		if len(s.stageUnfinished) > 0 {
+			part += " (fleet stage " + escapeControlCharacters(strings.Join(s.stageUnfinished, ", ")) + ")"
+		}
+		parts = append(parts, st.changed(part))
+	}
+	failPart := fmt.Sprintf("%d failed", s.failed)
+	if len(s.stageFailed) > 0 {
+		failPart += " (fleet stage " + escapeControlCharacters(strings.Join(s.stageFailed, ", ")) + ")"
+	}
+	if s.failed > 0 {
+		parts = append(parts, st.failed(failPart))
+	} else {
+		parts = append(parts, st.dim(failPart))
+	}
+	return strings.Join(parts, "   ")
+}
+
+func styleState(state string, st style) string {
+	switch state {
+	case "succeeded":
+		return st.ok(state)
+	case "failed", "blocked":
+		return st.failed(state)
+	case "stopped", "running", "unconfirmed":
+		return st.changed(state)
+	default:
+		return st.dim(state)
+	}
+}
+
+// writeRecap writes the aligned per-server recap and fleet-stage summary.
+func writeRecap(w io.Writer, r *controller.Run, grouped, showUnselected bool, st style) {
+	var order []string
+	byServer := map[string]*serverSummary{}
+	for _, en := range r.OrderedEntries() {
+		s := byServer[en.Node]
+		if s == nil {
+			s = &serverSummary{}
+			byServer[en.Node] = s
+			order = append(order, en.Node)
+		}
+		s.add(en)
+	}
+
+	var rows []recapRow
+	indices := map[string]int{}
+	anyNotChecked := false
+	for _, node := range order {
+		s := byServer[node]
+		if s.notChecked > 0 {
+			anyNotChecked = true
+		}
+		state := s.state(r)
+		key := state + "\x00" + s.plainMetrics(r.Dryrun)
+		if i, ok := indices[key]; grouped && ok {
+			rows[i].nodes = append(rows[i].nodes, node)
+			continue
+		}
+		indices[key] = len(rows)
+		rows = append(rows, recapRow{state: state, summary: s, plainKey: key, nodes: []string{node}, dryrun: r.Dryrun})
+	}
+
+	unselected := collectUnselectedStages(r)
+	if len(rows) == 0 && len(unselected) == 0 {
+		return
+	}
+
+	fmt.Fprintln(w, st.heading("RECAP"))
+	fmt.Fprintln(w)
+
+	labelWidth, stateWidth := 0, 0
+	for i := range rows {
+		rows[i].label = escapeControlCharacters(nodeLabel(rows[i].nodes, grouped))
+		if len(rows[i].label) > labelWidth {
+			labelWidth = len(rows[i].label)
+		}
+		if len(rows[i].state) > stateWidth {
+			stateWidth = len(rows[i].state)
 		}
 	}
-	return false
+	for _, row := range rows {
+		labelPad := strings.Repeat(" ", labelWidth-len(row.label))
+		statePad := strings.Repeat(" ", stateWidth-len(row.state))
+		fmt.Fprintf(w, "  %s%s   %s%s   %s\n",
+			st.bold(row.label), labelPad,
+			styleState(row.state, st), statePad,
+			row.summary.styledMetrics(row.dryrun, st))
+	}
+	if anyNotChecked {
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, "  "+st.dim("Note: \"not checked yet\" tasks usually check what earlier node tasks install or create; mmx run checks them for real."))
+	}
+
+	if stageLine := formatFleetStageSummary(r, unselected); stageLine != "" {
+		if len(rows) > 0 {
+			fmt.Fprintln(w)
+		}
+		fmt.Fprintln(w, "  "+st.dim(stageLine))
+	}
+	if len(unselected) > 0 && (showUnselected || len(rows) == 0) {
+		for _, item := range unselected {
+			fmt.Fprintf(w, "  %s: not selected — %s\n", escapeControlCharacters(item.path), escapeControlCharacters(item.reason))
+		}
+	}
 }
 
-// listNames is " (a, b, c)", or with more than shownNames names
-// " (a, b, c, d, e, and 3 more)"; nothing for no names.
-func listNames(names []string) string {
-	if len(names) == 0 {
+type unselectedStage struct {
+	path   string
+	kind   string // "only", "limit", "empty"
+	reason string
+}
+
+func collectUnselectedStages(r *controller.Run) []unselectedStage {
+	var out []unselectedStage
+	for _, fleetStage := range r.Project.FleetStages {
+		if !r.Project.KeepsFleetStage(fleetStage.ID) {
+			out = append(out, unselectedStage{
+				path:   fleetStage.ID,
+				kind:   "only",
+				reason: "left out by --only-fleet-stages",
+			})
+		}
+	}
+	paths := make([]string, 0, len(r.Selections))
+	for path := range r.Selections {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		sel := r.Selections[path]
+		if sel == nil {
+			continue
+		}
+		if sel.LeftOutBecauseItSelectsNoNodes {
+			out = append(out, unselectedStage{path: path, kind: "empty", reason: selectsNoNodes})
+		} else if sel.Resolved && !sel.Loop && len(sel.Nodes) == 0 || sel.Resolved && sel.Loop && len(sel.Items) == 0 && len(sel.LeftOut) > 0 {
+			out = append(out, unselectedStage{path: path, kind: "limit", reason: "left out by the limit"})
+		}
+	}
+	return out
+}
+
+func formatFleetStageSummary(r *controller.Run, unselected []unselectedStage) string {
+	stageStatus := map[string]string{}
+	for _, en := range r.OrderedEntries() {
+		status := en.Response.Status
+		if prev, ok := stageStatus[en.FleetStage]; !ok || protocol.Rank(status) > protocol.Rank(prev) {
+			stageStatus[en.FleetStage] = status
+		}
+	}
+	counts := map[string]int{}
+	for _, status := range stageStatus {
+		switch {
+		case status == "succeeded":
+			counts["succeeded"]++
+		case status == "skipped":
+			counts["skipped"]++
+		case protocol.Failure(status):
+			counts[status]++
+		case protocol.Unconfirmed(status):
+			counts["unconfirmed"]++
+		case protocol.Uncertain(status):
+			counts["running"]++
+		case status == "" || status == "pending":
+			counts["not started"]++
+		case status == "stopped":
+			counts["stopped"]++
+		default:
+			counts["waiting"]++
+		}
+	}
+	var parts []string
+	for _, state := range []string{"succeeded", "skipped", "failed", "blocked", "stopped", "running", "unconfirmed", "waiting", "not started"} {
+		if n := counts[state]; n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, state))
+		}
+	}
+	if len(unselected) > 0 {
+		byKind := map[string]int{}
+		for _, item := range unselected {
+			byKind[item.kind]++
+		}
+		var reasons []string
+		if n := byKind["limit"]; n > 0 {
+			reasons = append(reasons, fmt.Sprintf("%d excluded by --limit", n))
+		}
+		if n := byKind["only"]; n > 0 {
+			reasons = append(reasons, fmt.Sprintf("%d excluded by --only-fleet-stages", n))
+		}
+		if n := byKind["empty"]; n > 0 {
+			reasons = append(reasons, fmt.Sprintf("%d matched no nodes", n))
+		}
+		part := fmt.Sprintf("%d not selected", len(unselected))
+		if len(reasons) > 0 {
+			part += " (" + strings.Join(reasons, ", ") + ")"
+		}
+		parts = append(parts, part)
+	}
+	if len(parts) == 0 {
 		return ""
 	}
-	if len(names) > shownNames {
-		return fmt.Sprintf(" (%s, and %d more)", strings.Join(names[:shownNames], ", "), len(names)-shownNames)
+	// Only show the fleet-stage breakdown when stages were skipped, unselected,
+	// or did not all succeed.
+	if counts["succeeded"] == len(stageStatus) && len(unselected) == 0 {
+		return ""
 	}
-	return " (" + strings.Join(names, ", ") + ")"
+	return "Fleet stages: " + strings.Join(parts, ", ")
 }

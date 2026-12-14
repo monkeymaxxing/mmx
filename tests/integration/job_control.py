@@ -258,7 +258,7 @@ def do_not_manage(workspace, mmx, nodes, remote, mark, command, entry, exists):
                                     ("next_fleet_stage", "a"): "stopped", ("next_fleet_stage", "b"): "stopped"}, failed
         assert failed["status"] == "failed", failed
         human = vm.cmd([mmx, "results", failed["id"]], cwd=workspace, check=False).stdout
-        assert "update / a: failed\n  " + refusal in human, human
+        assert "  update  [a]: failed\n    " + refusal in human, human
         resumed = command("resume", expected=1)
         assert resumed["id"] == failed["id"] and entry(resumed, "a")["response"]["error"].startswith(refusal), resumed
         untouched()

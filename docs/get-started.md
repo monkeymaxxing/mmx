@@ -130,32 +130,34 @@ your own server's address and account.
    nothing else:
 
    ```text
-   Run fbe759f2
-   Project: mmx_example   Playbook: example
-   Inventory: example (1 node)   Selected: 1 node
-   Output: nodes (change with --output=nodes or --output=summary)
-   Progress: 1 not started
-   Progress: 1 running
-     welcome / web01: connecting
-   web01: 1 node task would change (create_example_file). 0 failed.
-   welcome / web01: succeeded
-     welcome / web01 / create_example_file: succeeded, would_change
-     welcome / web01 / create_example_file: would create "/etc/mmx-example"
-       absent -> 16 bytes, permissions_mode 0644, uid 0, gid 0
-   Run fbe759f2: succeeded
-   1 finished
+   Dryrun fbe759f2 — example (mmx_example)
+   Inventory: example (1 node)
+
+   WOULD CHANGE
+
+     welcome  [web01]
+       • create_example_file
+           would create "/etc/mmx-example"
+             absent -> 16 bytes, permissions_mode 0644, uid 0, gid 0
+
+   RECAP
+
+     web01   succeeded   1 would change   0 failed
+
+   Run fbe759f2: succeeded (nodes: 1 finished)
    Saved: /home/you/shop/.mmx/runs/20261115T035229.429039873-fbe759f2091942e3
    exit code 2
    ```
 
-   The `Progress:` lines and lines such as `connecting` show work while it
-   runs; the lines after them are the results. `Run ...: succeeded` means
+   On an interactive terminal, MMX shows a live status line while work runs
+   and clears it before printing the report above. `Run ...: succeeded` means
    the dryrun itself worked; the exit code says whether something would
    change. If a server fails, the dryrun ends with `Run ...: failed` and
    exit code 1.
 
-   **Check:** the task says `would_change`, and the exit code is 2, which
-   for a dryrun means "something would change". If the dryrun fails, see
+   **Check:** the task appears under `WOULD CHANGE` with `would create
+   "/etc/mmx-example"`, and the exit code is 2, which for a dryrun means
+   "something would change". If the dryrun fails, see
    [If something is different](#if-something-is-different).
 
 7. **Make the change.**
@@ -171,7 +173,7 @@ your own server's address and account.
    203.0.113.11: setting up MMX's HTTPS service on web01 (mmx-https-api.service, TCP port 7443 on every network address). Only SSH keys that can already log in to web01 can use the service. For no port, set connection: ssh_only on web01 in the inventory and run mmx remove-mmx-from-node web01 --inventory example
    ```
 
-   **Check:** the task says `succeeded, changed` and `created
+   **Check:** the task appears under `CHANGED` with `created
    "/etc/mmx-example"`, and the run ends with `Run ...: succeeded` and exit
    code 0. On the server, `cat /etc/mmx-example` prints `Managed by MMX.`
 

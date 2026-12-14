@@ -11,9 +11,11 @@ import (
 	"testing"
 
 	"mmx/internal/assets"
+	"mmx/internal/config"
 	"mmx/internal/controller"
 	"mmx/internal/differences"
 	"mmx/internal/protocol"
+	"mmx/internal/value"
 )
 
 func TestAutoOutputBoundaryAndStableChoice(t *testing.T) {
@@ -118,10 +120,14 @@ func TestHumanShowsCurrentRestoreAndOriginalTaskFailure(t *testing.T) {
 						want += "    restore service on the node: mmx-owed-restore-0123456789abcdef.service\n"
 					}
 					start := strings.Index(out.String(), location)
-					if start < 0 || out.String()[start:] != want || strings.Count(out.String(), location) != 1 || !strings.Contains(out.String(), "network / "+node+": failed\n") {
+					wantHeader := "  network  [" + node + "]: failed\n"
+					if mode == "summary" {
+						wantHeader = "  network  " + node + ": failed\n"
+					}
+					if start < 0 || !strings.HasPrefix(out.String()[start:], want) || strings.Count(out.String(), location) != 1 || !strings.Contains(out.String(), wantHeader) {
 						t.Fatalf("%s (details %v):\n%s\nwant current outcome:\n%s", mode, details, out.String(), want)
 					}
-					if scenario == "repaired" && !strings.Contains(out.String(), "network file: failed, changed — reachability confirmation expired; previous configuration activation failed") {
+					if scenario == "repaired" && !strings.Contains(out.String(), "network file  (failed, changed) — reachability confirmation expired; previous configuration activation failed") {
 						t.Fatal("repair hid the original task failure", out.String())
 					}
 					if mode == "nodes" && !details {
@@ -257,7 +263,7 @@ func TestResultBudgetOmissionsAreVisible(t *testing.T) {
 	if err := (&presentation{mode: "nodes"}).human(&out, r, false); err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{"    output omitted: budget exhausted"} {
+	for _, text := range []string{"        output omitted: budget exhausted"} {
 		if !strings.Contains(out.String(), text) {
 			t.Fatal(text, out.String())
 		}
@@ -277,7 +283,7 @@ func TestHumanShowsTruncatedOutputAndExitCode(t *testing.T) {
 	if err := (&presentation{mode: "nodes"}).human(&out, r, false); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"    partial output\n    [MMX output truncated at 1 MiB]\n", "    complete error\n", "    exit code: 3\n"} {
+	for _, want := range []string{"        partial output\n        [MMX output truncated at 1 MiB]\n", "        complete error\n", "        exit code: 3\n"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in:\n%s", want, out.String())
 		}
@@ -315,8 +321,8 @@ func TestHumanShowsRejectedCandidateValidatorOutput(t *testing.T) {
 			if err := (&presentation{mode: mode}).human(&out, r, details); err != nil {
 				t.Fatal(err)
 			}
-			for _, want := range []string{"      exit code: 1\n", "      checked\n      [MMX output truncated at 1 MiB]\n",
-				"      nginx: [emerg] unknown directive \"servr\" (public.conf)\n", "      [redacted]\n"} {
+			for _, want := range []string{"          exit code: 1\n", "          checked\n          [MMX output truncated at 1 MiB]\n",
+				"          nginx: [emerg] unknown directive \"servr\" (public.conf)\n", "          [redacted]\n"} {
 				if !strings.Contains(out.String(), want) {
 					t.Errorf("%s (details %v) missing %q in:\n%s", mode, details, want, out.String())
 				}
@@ -423,7 +429,7 @@ func TestShellRunShowsEachNodesOutput(t *testing.T) {
 	if err := (&presentation{mode: "summary"}).human(&out, r, false); err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{"shell / 2 nodes [web1, web2] / command: succeeded, changed\n    same\n", "shell / 1 node [web3] / command: succeeded, changed\n    different\n"} {
+	for _, text := range []string{"  shell  2 nodes [web1, web2]\n    • command\n        same\n", "  shell  1 node [web3]\n    • command\n        different\n"} {
 		if !strings.Contains(out.String(), text) {
 			t.Fatal(text, out.String())
 		}
@@ -461,12 +467,203 @@ func TestControllerMachineFilesAreShown(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := out.String()
-	for _, want := range []string{"collect / controller machine / save_on_controller_machine[0] from web01: succeeded, changed", `created "/p/server_details/web01.txt"`, "+report-text", "save_on_controller_machine[1]: succeeded, changed"} {
+	for _, want := range []string{"  collect  [controller machine]\n", "    • save_on_controller_machine[0] from web01\n", `created "/p/server_details/web01.txt"`, "+report-text", "    • save_on_controller_machine[1]\n"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(want, "\n", text)
 		}
 	}
 	if strings.Contains(text, "secret-text") {
 		t.Fatal("a secret file's difference was shown")
+	}
+}
+
+func TestHumanHidesUnchangedAndSkippedByDefaultAndShowsThemWithFlag(t *testing.T) {
+	t.Parallel()
+	r := &controller.Run{
+		ID:            "20261214T185633.802858765-6bbb62c6c67d3bcd",
+		Status:        "succeeded",
+		InventoryName: "servers",
+		Entries: []controller.Entry{{
+			FleetStage:     "util_server",
+			Node:           "util01",
+			NodeJobAttempt: 1,
+			Response: protocol.Response{
+				Status: "succeeded",
+				Results: []protocol.Result{
+					{Task: "create_dir", Status: "succeeded", Change: "unchanged", DirectoryChange: &protocol.DirectoryChange{Path: "/var/lib/app", Directories: 1, Files: 0}},
+					{Task: "timer_job", Status: "succeeded", Change: "unchanged", Value: map[string]any{"next_start_time": "Tue 2026-12-15 11:30:00 UTC"}},
+					{Task: "skip_me", Status: "skipped", Change: "unchanged", Reason: "when is false"},
+					{Task: "unpack", Status: "succeeded", Change: "changed", Value: map[string]any{"entries": 52}},
+					{Task: "links[0]", Status: "succeeded", Change: "changed", FileChange: &protocol.FileChange{Path: "/usr/local/bin/codex", Action: "update", Before: &protocol.FileState{Kind: "symlink", Target: "0.171.0"}, After: &protocol.FileState{Kind: "symlink", Target: "0.172.0"}}},
+					{Task: "links", Status: "succeeded", Change: "changed"},
+				},
+			},
+		}},
+	}
+	var out bytes.Buffer
+	p := presentation{mode: "nodes"}
+	if err := p.human(&out, r, false); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	for _, want := range []string{"CHANGED", "util_server  [util01]", "unpack", "links[0]", `updated "/usr/local/bin/codex"`, "RECAP", "2 changed", "2 unchanged", "1 skipped", "0 failed"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("default output missing %q:\n%s", want, text)
+		}
+	}
+	for _, hidden := range []string{"create_dir", "0 metadata updates", "timer_job", "skip_me", "    • links\n"} {
+		if strings.Contains(text, hidden) {
+			t.Fatalf("default output should hide %q:\n%s", hidden, text)
+		}
+	}
+	if p.hiddenTasks != 3 {
+		t.Fatalf("hiddenTasks = %d, want 3", p.hiddenTasks)
+	}
+
+	out.Reset()
+	p.showUnchanged = true
+	if err := p.human(&out, r, false); err != nil {
+		t.Fatal(err)
+	}
+	full := out.String()
+	for _, want := range []string{"UNCHANGED / SKIPPED", "create_dir", "0 metadata updates", "timer_job", "skip_me"} {
+		if !strings.Contains(full, want) {
+			t.Fatalf("--show-unchanged output missing %q:\n%s", want, full)
+		}
+	}
+}
+
+func TestExplicitShowTasksAppearWhileUnchangedModuleValuesStayHidden(t *testing.T) {
+	t.Parallel()
+	r := &controller.Run{
+		ID:     "showtest",
+		Status: "succeeded",
+		Project: config.Project{
+			FleetStages: []config.FleetStage{{
+				ID: "check",
+				NodeTasks: []config.Task{
+					{ID: "announce_version", Show: "v2.4.0"},
+					{ID: "scheduled_timer", Module: "systemd_scheduled_job"},
+				},
+			}},
+		},
+		Entries: []controller.Entry{{
+			FleetStage:     "check",
+			Node:           "web01",
+			NodeJobAttempt: 1,
+			Response: protocol.Response{
+				Status: "succeeded",
+				Results: []protocol.Result{
+					{Task: "announce_version", Status: "succeeded", Change: "unchanged", Value: "v2.4.0"},
+					{Task: "scheduled_timer", Status: "succeeded", Change: "unchanged", Value: map[string]any{"next_start_time": "tomorrow"}},
+				},
+			},
+		}},
+	}
+	var out bytes.Buffer
+	if err := (&presentation{mode: "nodes"}).human(&out, r, false); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	if !strings.Contains(text, "OUTPUT") || !strings.Contains(text, "announce_version") || !strings.Contains(text, `"v2.4.0"`) {
+		t.Fatalf("explicit show task missing:\n%s", text)
+	}
+	if strings.Contains(text, "scheduled_timer") || strings.Contains(text, "tomorrow") {
+		t.Fatalf("unchanged module value should stay hidden:\n%s", text)
+	}
+}
+
+// Enabling TTY ANSI colors styles MMX's own headings and labels while still
+// escaping terminal control sequences inside node-supplied text.
+func TestTTYColorStillEscapesMaliciousNodeOutput(t *testing.T) {
+	t.Parallel()
+	evil := "\x1b[31mINJECTED\x1b[0m"
+	r := &controller.Run{
+		ID:     "colortest",
+		Status: "failed",
+		Entries: []controller.Entry{{
+			FleetStage:     "deploy",
+			Node:           "web01",
+			NodeJobAttempt: 1,
+			Response: protocol.Response{
+				Status: "failed",
+				Error:  "bad " + evil,
+				Results: []protocol.Result{{
+					Task:   "run_script",
+					Status: "failed",
+					Change: "changed",
+					Reason: "failed: " + evil,
+					Stdout: "out " + evil,
+					Stderr: "err " + evil,
+					FileChange: &protocol.FileChange{
+						Path:   "/tmp/" + evil,
+						Action: "update",
+						Diff:   "+line " + evil + "\n",
+					},
+				}},
+			},
+		}},
+	}
+	var out bytes.Buffer
+	p := presentation{mode: "nodes", diff: "preview", outStyle: style{color: true}}
+	if err := p.human(&out, r, false); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	if !strings.Contains(text, "\x1b[1;31mFAILED\x1b[0m") {
+		t.Fatalf("expected styled FAILED heading:\n%q", text)
+	}
+	if strings.Contains(text, evil) {
+		t.Fatalf("malicious node escape sequence passed through unescaped:\n%q", text)
+	}
+	if !strings.Contains(text, `\x1b[31mINJECTED\x1b[0m`) {
+		t.Fatalf("expected escaped control sequence representation:\n%q", text)
+	}
+}
+
+func TestHumanShowsLoopIterationOutputsAndDeduplicatesTaskFailureHeader(t *testing.T) {
+	t.Parallel()
+	r := &controller.Run{
+		ID:     "loopout",
+		Status: "failed",
+		Selections: map[string]*controller.Selection{
+			"roll": {
+				Path:     "roll",
+				Loop:     true,
+				Resolved: true,
+				Items:    []value.Iteration{{Key: "app01"}},
+				Iterations: map[string]protocol.Response{
+					"app01": {Status: "succeeded", Outputs: map[string]any{"port": 8081}},
+				},
+			},
+		},
+		Entries: []controller.Entry{{
+			FleetStage:     "deploy",
+			Node:           "app02",
+			NodeJobAttempt: 1,
+			Response: protocol.Response{
+				Status: "failed",
+				Error:  "check_ready: shell command exited with unaccepted code 1",
+				Results: []protocol.Result{{
+					Task:     "check_ready",
+					Status:   "failed",
+					Change:   "unchanged",
+					Reason:   "shell command exited with unaccepted code 1",
+					ExitCode: 1,
+				}},
+			},
+		}},
+	}
+	var out bytes.Buffer
+	if err := (&presentation{mode: "nodes"}).human(&out, r, true); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	if !strings.Contains(text, `roll[app01]  outputs: {"port":8081}`) {
+		t.Fatalf("loop iteration outputs missing:\n%s", text)
+	}
+	// Failure header should appear once (the task block), not twice.
+	if strings.Count(text, "deploy  [app02]") != 1 {
+		t.Fatalf("duplicate stage failure header:\n%s", text)
 	}
 }

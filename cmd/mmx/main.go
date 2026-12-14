@@ -93,7 +93,7 @@ func run(ctx context.Context, args []string) (code int, err error) {
 		}
 	}()
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
-		fmt.Println("mmx init | validate [playbook] | explain <playbook> | nodes [playbook] | dryrun <playbook> | run <playbook> | resume [run-id] | run-command --nodes SELECTOR [--run-as-node-user-account NAME] -- COMMAND | status [run-id] | stop [run-id] | remove-mmx-from-node NODE | mark-node-work-failed --node NAME [run-id] | results [run-id] | describe-module [NAME] [--reference-only] | module-usage [PLAYBOOK] [--module NAME] | secrets edit | secrets passwd | secrets add-random KEY [NAME ...] | secrets set KEY [NAME ...] | secrets show KEY [NAME ...] | secrets pipe-to KEY [NAME ...] -- COMMAND | secrets list-keys | secrets diff-keys | secrets usage [KEY] | secrets write-passphrase-file | new-one-time-playbook WHAT_IT_DOES | check-one-time-playbooks | complete-one-time-playbook NAME | version\n\nOptions: --json  --output auto|nodes|summary  --diff[=all]  --non-interactive  --vault-password-file PATH\nTargeting: --inventory NAME  --limit NODE_OR_GROUP[,...]  --only-fleet-stages ID[,...] (explain, nodes, dryrun, run)  --connection ssh_only (dryrun, run, run-command, check-one-time-playbooks, complete-one-time-playbook)\nVariables: --var NAME=VALUE, repeatable, for names in the playbook's command_line_vars\nResult filters: --node NAME  --fleet-stage NAME  --task NAME (results; mark-node-work-failed takes --node)\n\nFor executable modules: mmx module-json")
+		fmt.Println("mmx init | validate [playbook] | explain <playbook> | nodes [playbook] | dryrun <playbook> | run <playbook> | resume [run-id] | run-command --nodes SELECTOR [--run-as-node-user-account NAME] -- COMMAND | status [run-id] | stop [run-id] | remove-mmx-from-node NODE | mark-node-work-failed --node NAME [run-id] | results [run-id] | describe-module [NAME] [--reference-only] | module-usage [PLAYBOOK] [--module NAME] | secrets edit | secrets passwd | secrets add-random KEY [NAME ...] | secrets set KEY [NAME ...] | secrets show KEY [NAME ...] | secrets pipe-to KEY [NAME ...] -- COMMAND | secrets list-keys | secrets diff-keys | secrets usage [KEY] | secrets write-passphrase-file | new-one-time-playbook WHAT_IT_DOES | check-one-time-playbooks | complete-one-time-playbook NAME | version\n\nOptions: --json  --output auto|nodes|summary  --show-unchanged  --diff[=all]  --non-interactive  --vault-password-file PATH\nTargeting: --inventory NAME  --limit NODE_OR_GROUP[,...]  --only-fleet-stages ID[,...] (explain, nodes, dryrun, run)  --connection ssh_only (dryrun, run, run-command, check-one-time-playbooks, complete-one-time-playbook)\nVariables: --var NAME=VALUE, repeatable, for names in the playbook's command_line_vars\nResult filters: --node NAME  --fleet-stage NAME  --task NAME (results; mark-node-work-failed takes --node)\n\nFor executable modules: mmx module-json")
 		fmt.Print(exitCodeHelp)
 		return 0, nil
 	}
@@ -146,6 +146,7 @@ func run(ctx context.Context, args []string) (code int, err error) {
 	display := &presentation{}
 	fs.Var(&display.diff, "diff", "show saved previews; =all reads complete retained differences")
 	fs.StringVar(&display.mode, "output", "auto", "human output: auto, nodes, or summary")
+	fs.BoolVar(&display.showUnchanged, "show-unchanged", false, "show unchanged and skipped node tasks and unselected fleet stages in text output")
 	passwordFile := fs.String("vault-password-file", "", "file on the controller machine containing the vault passphrase")
 	nonInteractive := fs.Bool("non-interactive", false, "do not prompt for credentials")
 	inventory := fs.String("inventory", "", "inventory name for the command, replacing default_inventory")
@@ -297,8 +298,16 @@ func run(ctx context.Context, args []string) (code int, err error) {
 		return 4, err
 	}
 	display.state = state
+	display.outStyle = styleFor(os.Stdout)
+	display.errStyle = styleFor(os.Stderr)
+	display.errTTY = access.IsTerminal(int(os.Stderr.Fd()))
 	c := controller.Controller{State: state, RunnerDir: runnerDir, Selection: controller.Identity{EntryPoint: abs}, Progress: liveProgress(os.Stderr, *asJSON, display)}
-	c.Credentials = &access.Credentials{Interactive: !*nonInteractive && !*asJSON && access.IsTerminal(int(os.Stdin.Fd())), Context: ctx, Notify: func(message string) { fmt.Fprintln(os.Stderr, escapeControlCharacters(message)) }}
+	c.Credentials = &access.Credentials{Interactive: !*nonInteractive && !*asJSON && access.IsTerminal(int(os.Stdin.Fd())), Context: ctx, Notify: func(message string) {
+		if display.clearProgress != nil {
+			display.clearProgress()
+		}
+		fmt.Fprintln(os.Stderr, escapeControlCharacters(message))
+	}}
 	c.Secrets = &secrets.Store{PasswordFile: *passwordFile, Interactive: c.Credentials.Interactive, Prompt: c.Credentials.ReadPassword}
 	var selected *controller.Run
 	switch command {
@@ -539,6 +548,9 @@ func run(ctx context.Context, args []string) (code int, err error) {
 		}
 		r.Selections = selections
 		r.Entries = filtered
+		if *task != "" {
+			display.showUnchanged = true
+		}
 		_, err = output(r, *asJSON, true, display, nil)
 		if err != nil {
 			return 4, err

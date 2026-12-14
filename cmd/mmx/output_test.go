@@ -48,40 +48,68 @@ func TestProgressExplainsStopAndSummaryCountsNodesAcrossFleetStages(t *testing.T
 	}
 }
 
-// A run's live progress and its final report come from one command: the
-// output view is named once, and the live counts are labeled as progress,
-// so a recorded run does not read "1 not started" as part of the outcome.
-func TestARunNamesItsOutputViewOnceAndLabelsItsProgress(t *testing.T) {
-	r := &controller.Run{ID: "20261028T000000.000000000-0123456789abcdef", Status: "running", Entries: []controller.Entry{{Node: "a", FleetStage: "site", Response: protocol.Response{Status: "pending"}}}}
-	r.Project.PlaybookName = "site"
-	p := &presentation{mode: "auto"}
-	var progress bytes.Buffer
-	liveProgress(&progress, false, p)(r)
-	r.Status, r.Entries[0].NodeJobAttempt, r.Entries[0].Response.Status = "succeeded", 1, "succeeded"
-	stdout, err := os.CreateTemp(t.TempDir(), "stdout")
-	if err != nil {
-		t.Fatal(err)
+// On an interactive terminal, live progress prints the run header once,
+// streams notable stage milestones, draws an in-place status line, and clears
+// it before the final report. When stderr is not a terminal, live progress
+// emits no polling noise and the final report prints the header once.
+func TestLiveProgressStreamsOnTTYAndStaysQuietWhenNonTTY(t *testing.T) {
+	runCase := func(tty bool) (string, string) {
+		t.Helper()
+		r := &controller.Run{ID: "20261028T000000.000000000-0123456789abcdef", Status: "running", InventoryName: "prod", Entries: []controller.Entry{
+			{Node: "web01", FleetStage: "site", JobID: "job1", Response: protocol.Response{Status: "running", CurrentTask: "write_home_page"}},
+		}}
+		r.Project.Project = "shop"
+		r.Project.PlaybookName = "site"
+		p := &presentation{mode: "auto", errTTY: tty, errStyle: style{color: tty}}
+		var progress bytes.Buffer
+		cb := liveProgress(&progress, false, p)
+		cb(r)
+		r.Entries[0].NodeJobAttempt = 1
+		r.Entries[0].Response = protocol.Response{Status: "succeeded", Results: []protocol.Result{{Task: "write_home_page", Status: "succeeded", Change: "changed"}}}
+		cb(r)
+		r.Status = "succeeded"
+		stdout, err := os.CreateTemp(t.TempDir(), "stdout")
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved := os.Stdout
+		os.Stdout = stdout
+		_, err = output(r, false, false, p, nil)
+		os.Stdout = saved
+		stdout.Close()
+		report, _ := os.ReadFile(stdout.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return progress.String(), string(report)
 	}
-	saved := os.Stdout
-	os.Stdout = stdout
-	_, err = output(r, false, false, p, nil)
-	os.Stdout = saved
-	stdout.Close()
-	report, _ := os.ReadFile(stdout.Name())
-	if err != nil {
-		t.Fatal(err)
+
+	// Non-TTY: zero polling lines on stderr, complete report with header on stdout.
+	prog, report := runCase(false)
+	if prog != "" {
+		t.Fatalf("non-TTY stderr should stay quiet, got:\n%s", prog)
 	}
-	recorded := progress.String() + string(report)
-	if strings.Count(recorded, "Output: nodes") != 1 || !strings.Contains(progress.String(), "Output: nodes (change with --output=nodes or --output=summary)\nProgress: 1 not started\n") ||
-		!strings.Contains(string(report), "Run 01234567: succeeded\n1 finished\n") {
-		t.Fatalf("progress:\n%s\nreport:\n%s", progress.String(), report)
+	if strings.Count(report, "Run 01234567 — site (shop)") != 1 || !strings.Contains(report, "Run 01234567: succeeded (nodes: 1 finished)\n") {
+		t.Fatalf("non-TTY report:\n%s", report)
+	}
+
+	// TTY: header printed once on stderr, changed milestone streamed, transient line cleared before report.
+	prog, report = runCase(true)
+	if !strings.Contains(prog, "Run 01234567 — site (shop)") || !strings.Contains(prog, "changed") || !strings.Contains(prog, "(1 task)") || !strings.Contains(prog, "\r\033[2K") {
+		t.Fatalf("TTY progress missing expected streaming output:\n%q", prog)
+	}
+	if strings.Contains(report, "Run 01234567 — site (shop)") {
+		t.Fatalf("TTY report duplicated header already printed by live progress:\n%s", report)
+	}
+	if !strings.Contains(report, "Run 01234567: succeeded (nodes: 1 finished)\n") {
+		t.Fatalf("TTY report missing footer:\n%s", report)
 	}
 }
 
-// A run's report starts with one plain line for each server, before the
-// detail lines. A dryrun says in that line why work is not checked yet; no
-// separate note repeats it, and a run says nothing about it.
-func TestARunReportStartsWithAPlainSummaryForEachServer(t *testing.T) {
+// A run report shows changes cleanly and ends with an aligned RECAP table.
+// A dryrun explains "not checked yet" once below the recap rather than
+// repeating the note on every server line.
+func TestARunReportShowsChangesAndEndsWithRecap(t *testing.T) {
 	report := func(dryrun bool, results ...protocol.Result) string {
 		t.Helper()
 		r := &controller.Run{ID: "20261028T000000.000000000-0123456789abcdef", Status: "succeeded", Dryrun: dryrun, Entries: []controller.Entry{
@@ -106,16 +134,37 @@ func TestARunReportStartsWithAPlainSummaryForEachServer(t *testing.T) {
 	}
 	notChecked := protocol.Result{Task: "check_nginx_config", Status: "not_checked", Change: "unknown", Reason: "an earlier node task, install_nginx, would change the node before the run reaches the check; the check failed against the node's current state: shell command exited with code 127"}
 	checked := protocol.Result{Task: "write_home_page", Status: "succeeded", Change: "would_change"}
-	const want = "Output: nodes (change with --output=nodes or --output=summary)\n" +
-		"web01: 1 node task would change (write_home_page). 2 not checked yet: they usually check what earlier node tasks install or create; mmx run checks them for real. 0 failed.\n" +
-		"web02: 1 node task would change (write_home_page). 2 not checked yet: they usually check what earlier node tasks install or create; mmx run checks them for real. 0 failed.\n" +
-		"set_up_nginx / web01: succeeded\n"
-	if text := report(true, checked, notChecked, notChecked); !strings.HasPrefix(text, want) || strings.Count(text, "earlier node tasks install") != 2 {
-		t.Fatalf("the dryrun report does not start with one summary line for each server:\n%s", text)
+	text := report(true, checked, notChecked, notChecked)
+	for _, want := range []string{
+		"Dryrun 01234567 — set_up_web_servers\n",
+		"WOULD CHANGE\n",
+		"  set_up_nginx  [web01]\n",
+		"    • write_home_page\n",
+		"RECAP\n",
+		"  web01   succeeded   1 would change   2 not checked yet   0 failed\n",
+		"  web02   succeeded   1 would change   2 not checked yet   0 failed\n",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("dryrun report missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Count(text, "earlier node tasks install") != 1 {
+		t.Fatalf("expected one shared dryrun note, got:\n%s", text)
 	}
 	checked.Change = "changed"
-	if text := report(false, checked); !strings.Contains(text, "\nweb01: 1 node task changed (write_home_page). 0 failed.\nweb02: ") || strings.Contains(text, "not checked") {
-		t.Fatalf("the run report:\n%s", text)
+	text = report(false, checked)
+	for _, want := range []string{
+		"Run 01234567 — set_up_web_servers\n",
+		"CHANGED\n",
+		"  web01   succeeded   1 changed   0 failed\n",
+		"  web02   succeeded   1 changed   0 failed\n",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("run report missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "not checked") {
+		t.Fatalf("run report should not mention not checked:\n%s", text)
 	}
 }
 
@@ -140,8 +189,8 @@ func TestFileChangesShowSummaryDiffAndLoopLocation(t *testing.T) {
 	}}
 	for _, diff := range []bool{false, true} {
 		var out bytes.Buffer
-		fileChanges(&out, r, "setup / node", diff)
-		for _, want := range []string{"files[config]", "/etc/app", "would update", "0644", "0640"} {
+		fileChanges(&out, r, "        ", diff, style{})
+		for _, want := range []string{"/etc/app", "would update", "0644", "0640"} {
 			if !strings.Contains(out.String(), want) {
 				t.Fatal(out.String())
 			}
@@ -152,7 +201,7 @@ func TestFileChangesShowSummaryDiffAndLoopLocation(t *testing.T) {
 	}
 	r.Secret = true
 	var out bytes.Buffer
-	fileChanges(&out, r.Safe(), "setup / node", true)
+	fileChanges(&out, r.Safe(), "        ", true, style{})
 	if strings.Contains(out.String(), "+new") || !strings.Contains(out.String(), "suppressed") {
 		t.Fatal(out.String())
 	}
@@ -167,7 +216,7 @@ func TestFileChangesShowDigestsCopiesAndReplacedFiles(t *testing.T) {
 		Before: &protocol.FileState{Kind: "file", Size: 4, Mode: "0640", SHA256: "aaaa"}, After: &protocol.FileState{Kind: "file", Size: 9, Mode: "0640", SHA256: "bbbb"},
 	}}
 	var out bytes.Buffer
-	fileChanges(&out, r, "setup / node", true)
+	fileChanges(&out, r, "        ", true, style{})
 	for _, want := range []string{"sha256 aaaa", "sha256 bbbb", `would copy the original file to "/etc/haproxy/site.pem.original"`} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatal(out.String())
@@ -177,7 +226,7 @@ func TestFileChangesShowDigestsCopiesAndReplacedFiles(t *testing.T) {
 		Path: "/srv/app/current", Action: "replace", Before: &protocol.FileState{Kind: "file", Size: 4, Mode: "0644"}, After: &protocol.FileState{Kind: "symlink", Target: "releases/2"},
 	}}
 	out.Reset()
-	fileChanges(&out, r, "setup / node", false)
+	fileChanges(&out, r, "        ", false, style{})
 	if !strings.Contains(out.String(), `replaced "/srv/app/current"`) || !strings.Contains(out.String(), `-> link to "releases/2"`) {
 		t.Fatal(out.String())
 	}
@@ -190,7 +239,7 @@ func TestDirectorySummaryAndBoundedExamples(t *testing.T) {
 		Examples: []protocol.FileChange{{Path: "/srv/app", Action: "update", Before: &protocol.FileState{Kind: "directory", Mode: "0755"}, After: &protocol.FileState{Kind: "directory", Mode: "0750"}}},
 	}}
 	var out bytes.Buffer
-	directoryChanges(&out, r, "configure / app", true)
+	directoryChanges(&out, r, "        ", true, style{})
 	for _, text := range []string{"checked 2 directories and 30 files", "32 entries would change", "skipped 1 symlinks", "mode 0755", "mode 0750", "31 further entries"} {
 		if !strings.Contains(out.String(), text) {
 			t.Fatal(text, out.String())
@@ -200,27 +249,27 @@ func TestDirectorySummaryAndBoundedExamples(t *testing.T) {
 	r.Status = "failed"
 	r.DirectoryChange.Applied = 3
 	out.Reset()
-	directoryChanges(&out, r, "configure / app", false)
+	directoryChanges(&out, r, "        ", false, style{})
 	if !strings.Contains(out.String(), "3 metadata updates before failure") {
 		t.Fatal(out.String())
 	}
 	r.Change = "would_change"
 	out.Reset()
-	directoryChanges(&out, r, "configure / app", false)
+	directoryChanges(&out, r, "        ", false, style{})
 	if !strings.Contains(out.String(), "32 entries would change before failure; inspection may be incomplete") {
 		t.Fatal(out.String())
 	}
 	r.Status = "succeeded"
 	r.DirectoryChange.CreatedParentDirectories = []string{"/srv", "/srv/app"}
 	out.Reset()
-	directoryChanges(&out, r, "configure / app", false)
-	if !strings.Contains(out.String(), "    would create the missing parent directories /srv, /srv/app, owner root, permissions_mode 0755\n") {
+	directoryChanges(&out, r, "        ", false, style{})
+	if !strings.Contains(out.String(), "          would create the missing parent directories /srv, /srv/app, owner root, permissions_mode 0755\n") {
 		t.Fatal(out.String())
 	}
 	r.Change = "changed"
 	out.Reset()
-	directoryChanges(&out, r, "configure / app", false)
-	if !strings.Contains(out.String(), "    created the missing parent directories /srv, /srv/app,") {
+	directoryChanges(&out, r, "        ", false, style{})
+	if !strings.Contains(out.String(), "          created the missing parent directories /srv, /srv/app,") {
 		t.Fatal(out.String())
 	}
 	r.DirectoryChange.CreatedParentDirectories = nil
@@ -228,7 +277,7 @@ func TestDirectorySummaryAndBoundedExamples(t *testing.T) {
 	r.Tries = []protocol.Result{{DirectoryChange: &protocol.DirectoryChange{Applied: 3}}, {DirectoryChange: &protocol.DirectoryChange{Applied: 29}}}
 	r.DirectoryChange.Applied = 29
 	out.Reset()
-	directoryChanges(&out, r, "configure / app", false)
+	directoryChanges(&out, r, "        ", false, style{})
 	if !strings.Contains(out.String(), "32 metadata updates\n") {
 		t.Fatal(out.String())
 	}
@@ -302,7 +351,9 @@ func TestSummaryShowsWorkAStoppedLoopKeptFromStarting(t *testing.T) {
 				t.Fatalf("got %q, want %q", s, want)
 			}
 			var out bytes.Buffer
-			selectionOutput(&out, r, false)
+			if err := (&presentation{mode: "nodes"}).human(&out, r, false); err != nil {
+				t.Fatal(err)
+			}
 			if !strings.Contains(out.String(), "  roll[b]: stopped — "+cause+"\n") {
 				t.Fatal(out.String())
 			}
