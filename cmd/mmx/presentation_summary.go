@@ -119,12 +119,12 @@ func hasItemNotChecked(items []protocol.Result) bool {
 }
 
 type recapRow struct {
-	label     string
-	state     string
-	summary   *serverSummary
-	plainKey  string
-	nodes     []string
-	dryrun    bool
+	label    string
+	state    string
+	summary  *serverSummary
+	plainKey string
+	nodes    []string
+	dryrun   bool
 }
 
 func (s *serverSummary) plainMetrics(dryrun bool) string {
