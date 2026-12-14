@@ -141,7 +141,7 @@ def main():
         # The file as created is a playbook: the check dry-runs it on both
         # nodes, where its example node task changes nothing.
         checked = command('check-one-time-playbooks', expected=0)
-        assert checked.stdout == f'Inventory: example (inventories/example.yml)\n\n{name}\n  done on all 2 servers\n', checked.stdout
+        assert checked.stdout == f'Inventory: example (inventories/example.yml)\n\n{name}\n  ✓ done on all 2 servers\n', checked.stdout
         assert state('app01') == state('app02') == UNTOUCHED
         mark('new-one-time-playbook creates a dated playbook that validate accepts and that the check dry-runs on both nodes as created; '
              'a name that exists and words that are no name exit with code 4')
@@ -155,8 +155,8 @@ def main():
         (directory / (OLDER + '.yml')).write_text(older)
         command('validate', expected=0)
         checked = command('check-one-time-playbooks', expected=2)
-        assert checked.stdout == (f'Inventory: example (inventories/example.yml)\n\n{name}\n  still needed on 2 servers: app01, app02\n'
-                                  f'{OLDER}\n  done on all 2 servers\n'), checked.stdout
+        assert checked.stdout == (f'Inventory: example (inventories/example.yml)\n\n{name}\n  • still needed on 2 servers: app01, app02\n\n'
+                                  f'{OLDER}\n  ✓ done on all 2 servers\n'), checked.stdout
         assert state('app01') == state('app02') == UNTOUCHED
         mark('check-one-time-playbooks dry-runs each outstanding playbook, the newest first: still needed on both nodes, with exit code 2, '
              'while the marker file of the shell task is missing, and done for the older playbook; no node changed')
@@ -164,7 +164,7 @@ def main():
         dates = [time.strftime('%Y-%m-%d')]
         done = command('complete-one-time-playbook', OLDER, expected=0)
         dates.append(time.strftime('%Y-%m-%d'))
-        assert done.stdout == (f'Inventory: example (inventories/example.yml)\n\n{OLDER}\n  done on all 2 servers\n\n'
+        assert done.stdout == (f'Inventory: example (inventories/example.yml)\n\n{OLDER}\n  ✓ done on all 2 servers\n\n'
                                f'Completed: moved one_time_playbooks/{OLDER}.yml to one_time_playbooks/completed/{OLDER}.yml.\n'), done.stdout
         text = (completed / (OLDER + '.yml')).read_text()
         day = today(text, r'^# Completed (\d{4}-\d\d-\d\d): done on all 2 servers\.\n')
@@ -195,16 +195,16 @@ def main():
         assert record and record['run_id'] == ran['id'] and record['inventory'] == 'example', record
         assert last_successful_run('app02', name) is None
         checked = command('check-one-time-playbooks', expected=3)
-        assert checked.stdout == (f'Inventory: example (inventories/example.yml)\n\n{name}\n  done on 1 of 2 servers\n'
-                                  f'  not known on 1 server: app02 ({could_not_connect})\n'), checked.stdout
+        assert checked.stdout == (f'Inventory: example (inventories/example.yml)\n\n{name}\n  ✓ done on 1 of 2 servers\n'
+                                  f'  ✗ not known on 1 server:\n    app02: {could_not_connect}\n'), checked.stdout
         refused = command('complete-one-time-playbook', name, '--json', expected=3)
         answer = json.loads(refused.stdout)
         playbook = answer['one_time_playbooks'][0]
         assert answer['schema_version'] == 1 and answer['inventory'] == 'example' and answer['status'] == 'refused' and 'completed_playbook_file' not in answer, answer
         assert playbook['name'] == name and playbook['not_known'] == [{'node': 'app02', 'reason': could_not_connect}], playbook
         assert playbook['done'] == [{'node': 'app01', 'reason': 'no node task would change the node'}] and playbook['still_needed'] == [], playbook
-        assert (f'one-time playbook {name} is not completed and stays in one_time_playbooks/: the state of 1 server is not known; '
-                f'mmx results {playbook["run_id"].split("-")[1][:8]} --diff') in refused.stderr, refused.stderr
+        assert (f'one-time playbook {name} is not completed and stays in one_time_playbooks/: the state of 1 server is not known\n'
+                f'  Inspect the check:  mmx results {playbook["run_id"].split("-")[1][:8]} --diff') in refused.stderr, refused.stderr
         assert file.exists() and not (completed / file.name).exists()
         assert state('app01') == DONE and state('app02') == UNTOUCHED
         mark('with one node unreachable, a run changes the other node, runs the marked command once, and leaves its record of the last '
@@ -215,7 +215,7 @@ def main():
         inventory(nodes['app02'])
         checked = command('check-one-time-playbooks', '--output', 'nodes', expected=2)
         lines = checked.stdout.splitlines()
-        assert lines[:5] == ['Inventory: example (inventories/example.yml)', '', name, '  done on 1 of 2 servers: app01', '  still needed on 1 server: app02'], checked.stdout
+        assert lines[:5] == ['Inventory: example (inventories/example.yml)', '', name, '  ✓ done on 1 of 2 servers: app01', '  • still needed on 1 server: app02'], checked.stdout
         run_id = re.fullmatch(r'  inspected by dryrun ([0-9a-f]{8}); mmx results \1 --diff shows what a server still needs', lines[5]).group(1)
         assert len(lines) == 6, checked.stdout
         saved = json.loads(command('results', run_id, '--json', expected=0).stdout)
@@ -223,10 +223,11 @@ def main():
         needed = command('results', run_id, '--diff', '--node', 'app02', expected=0).stdout
         assert f'would remove "{PROFILE_FILE}"' in needed and 'forget_ruby_versions: succeeded, would_change' in needed and MARKER in needed, needed
         checked = command('check-one-time-playbooks', '--output', 'summary', expected=2)
-        assert checked.stdout == f'Inventory: example (inventories/example.yml)\n\n{name}\n  done on 1 of 2 servers\n  still needed on 1 server\n', checked.stdout
+        assert checked.stdout == f'Inventory: example (inventories/example.yml)\n\n{name}\n  ✓ done on 1 of 2 servers\n  • still needed on 1 server\n', checked.stdout
         refused = command('complete-one-time-playbook', name, expected=2)
-        assert refused.stdout == f'Inventory: example (inventories/example.yml)\n\n{name}\n  done on 1 of 2 servers\n  still needed on 1 server: app02\n', refused.stdout
-        assert f'one-time playbook {name} is not completed and stays in one_time_playbooks/: 1 node still needs the one-time playbook; run the one-time playbook with mmx run {name}; mmx results ' in refused.stderr, refused.stderr
+        assert refused.stdout == f'Inventory: example (inventories/example.yml)\n\n{name}\n  ✓ done on 1 of 2 servers\n  • still needed on 1 server: app02\n', refused.stdout
+        assert (f'one-time playbook {name} is not completed and stays in one_time_playbooks/: 1 node still needs the one-time playbook\n'
+                f'  Run the playbook:   mmx run {name}\n  Inspect the check:  mmx results ') in refused.stderr, refused.stderr
         assert file.exists() and not (completed / file.name).exists()
         assert state('app01') == DONE and state('app02') == UNTOUCHED
         mark('with the node back, the check reports it still needed, with exit code 2, in nodes and summary output; the dryrun whose run ID '
@@ -236,12 +237,12 @@ def main():
         # not the answer of the default inventory.
         vm.write_inventory(workspace, {'nodes': {'app01': nodes['app01']}}, name='staging')
         checked = command('check-one-time-playbooks', '--inventory', 'staging', expected=0)
-        assert checked.stdout == f'Inventory: staging (inventories/staging.yml)\n\n{name}\n  done on the 1 server\n', checked.stdout
+        assert checked.stdout == f'Inventory: staging (inventories/staging.yml)\n\n{name}\n  ✓ done on the 1 server\n', checked.stdout
         dates = [time.strftime('%Y-%m-%d')]
         done = command('complete-one-time-playbook', name, '--inventory', 'staging', expected=0)
         dates.append(time.strftime('%Y-%m-%d'))
         assert done.stdout == (
-            f'Inventory: staging (inventories/staging.yml)\n\n{name}\n  done on the 1 server\n\n'
+            f'Inventory: staging (inventories/staging.yml)\n\n{name}\n  ✓ done on the 1 server\n\n'
             f'Completed: moved one_time_playbooks/{name}.yml to one_time_playbooks/completed/{name}.yml.\n\n'
             'Note: MMX inspected nodes only in inventory staging. MMX did not inspect nodes in another inventory, example. '
             'Before completing a one-time playbook, check every inventory with mmx check-one-time-playbooks --inventory NAME.\n'

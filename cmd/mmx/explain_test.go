@@ -55,6 +55,39 @@ func TestNodesShowsTheLimitedSelection(t *testing.T) {
 	}
 }
 
+func TestShowNodesSeparatesSectionWidthsAndStylesTTY(t *testing.T) {
+	t.Parallel()
+	view := nodesView{
+		Playbook:      "site",
+		Inventory:     "example",
+		InventoryFile: "inventories/example.yml",
+		Limit:         []string{"web01"},
+		Nodes: []nodeRow{
+			{Name: "web01", Address: "192.0.2.10", User: "deploy", Groups: []string{"web"}},
+		},
+		Groups: map[string][]string{"web": {"web01"}},
+		FleetStages: []fleetStageRow{
+			{FleetStage: "configure_very_long_fleet_stage_name_that_should_not_widen_nodes", Selection: "web", Nodes: []string{"web01"}},
+			{FleetStage: "backup_database", Selection: "db", LeftOut: []string{"db01"}},
+		},
+	}
+	var out bytes.Buffer
+	if _, err := showNodes(&out, view, "nodes", false, style{color: true}); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	for _, want := range []string{
+		"\n\x1b[1mNodes\x1b[0m\n  web01   192.0.2.10   deploy   web\n",
+		"\n\x1b[1mGroups\x1b[0m\n  web   web01\n",
+		"\n\x1b[1mFleet stages (limit applied)\x1b[0m\n",
+		"\x1b[2m  backup_database                                                    db    → none; left out by the limit\x1b[0m\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in\n%q", want, got)
+		}
+	}
+}
+
 // explain names the group and the --var option that supplied a value; it needs a
 // value for every command-line variable, while validate and nodes do not.
 func TestExplainShowsGroupAndCommandLineOrigins(t *testing.T) {
@@ -91,7 +124,7 @@ func TestExplainShowsGroupAndCommandLineOrigins(t *testing.T) {
 	if code != 0 || err != nil {
 		t.Fatal(code, err)
 	}
-	for _, want := range []string{"Command-line variable release = \"1.4.3\"\n  from --var release", "show = \"1.4.3:8080\"", "value from inventories/example.yml:4:38 (groups.web.vars.port)", "value from --var release"} {
+	for _, want := range []string{"Command-line variable release = 1.4.3\n  from --var release", "show = 1.4.3:8080", "value from inventories/example.yml:4:38 (groups.web.vars.port)", "value from --var release"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in\n%s", want, out)
 		}
@@ -329,17 +362,61 @@ func TestExplainShowsTheModuleKind(t *testing.T) {
 func TestHumanExplainShowsAllOriginsAndDeferredReferences(t *testing.T) {
 	t.Parallel()
 	source := config.Location{File: "role.yml", Line: 10, Column: 3, Field: "file.content"}
-	view := config.Inspection{Project: "example", FleetStages: []config.ExplainedFleetStage{{Path: "configure", Nodes: []string{"app"}, NodeTasks: []config.ExplainedTask{{Path: "config", Node: "app", Action: "file", Status: "ready", Source: source, Arguments: []config.Argument{
-		{Field: "file.content", Value: "resolved", Source: source, Origins: []config.Location{{File: "project.yml", Line: 4, Column: 7, Field: "vars.port"}, {File: "inventories/example.yml", Line: 6, Column: 7, Field: "vars.greeting"}}},
-		{Field: "show", Status: "runtime", Reference: "{{ .node_tasks.check.stdout }}", Source: source},
-	}}}}}}
+	view := config.Inspection{Project: "example", FleetStages: []config.ExplainedFleetStage{{Path: "configure", Nodes: []string{"app"}, NodeTasks: []config.ExplainedTask{
+		{Path: "config", Node: "app", Action: "file", Status: "ready", Source: source, Arguments: []config.Argument{
+			{Field: "file.content", Value: "resolved", Source: source, Origins: []config.Location{{File: "project.yml", Line: 4, Column: 7, Field: "vars.port"}, {File: "inventories/example.yml", Line: 6, Column: 7, Field: "vars.greeting"}}},
+			{Field: "file.token", Status: "secret", Secrets: []string{"api_token"}, Source: source},
+			{Field: "show", Status: "runtime", Reference: "{{ .node_tasks.check.stdout }}", Source: source},
+			{Field: "ufw.rules", Value: map[string]any{"port": 443, "action": "allow"}, Source: source},
+			{Field: "file.multiline", Value: "line1\nline2", Source: source},
+		}},
+		{Path: "reload", Node: "app", Action: "systemd_service", Status: "ready", Source: source},
+	}}}}
 	var out bytes.Buffer
 	if err := explain(&out, view); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"role.yml:10:3", "project.yml:4:7", "inventories/example.yml:6:7", "runtime (not evaluated)", ".node_tasks.check.stdout"} {
-		if !strings.Contains(out.String(), want) {
-			t.Fatal(want, out.String())
+	got := out.String()
+	for _, want := range []string{
+		"role.yml:10:3",
+		"project.yml:4:7",
+		"inventories/example.yml:6:7",
+		"file.content = resolved\n",
+		"file.token = secret: api_token\n",
+		"show = runtime (not evaluated)\n",
+		"reference {{ .node_tasks.check.stdout }}\n",
+		`ufw.rules = {"action":"allow","port":443}` + "\n",
+		`file.multiline = "line1\nline2"` + "\n",
+		"\n\n  app / reload: systemd_service (ready)\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in\n%s", want, got)
+		}
+	}
+	// Plain scalars and sentinels must not be JSON-quoted.
+	for _, forbidden := range []string{`"secret: api_token"`, `"runtime (not evaluated)"`, `file.content = "resolved"`} {
+		if strings.Contains(got, forbidden) {
+			t.Fatalf("unexpected quoted scalar %q in\n%s", forbidden, got)
+		}
+	}
+
+	// TTY mode styles stage/task names bold, nodes cyan, and provenance dim.
+	var styled bytes.Buffer
+	if err := explain(&styled, view, style{color: true}); err != nil {
+		t.Fatal(err)
+	}
+	colored := styled.String()
+	for _, want := range []string{
+		"\x1b[1mProject example\x1b[0m\n",
+		"\n\x1b[1mconfigure\x1b[0m → \x1b[36mapp\x1b[0m\n",
+		"  \x1b[36mapp\x1b[0m / \x1b[1mconfig\x1b[0m: file \x1b[2m(ready)\x1b[0m\n",
+		"    \x1b[2mat role.yml:10:3 (file.content)\x1b[0m\n",
+		"      \x1b[2mfrom role.yml:10:3 (file.content)\x1b[0m\n",
+		"    file.token = \x1b[33msecret: api_token\x1b[0m\n",
+		"    show = \x1b[2mruntime (not evaluated)\x1b[0m\n",
+	} {
+		if !strings.Contains(colored, want) {
+			t.Fatalf("missing TTY sequence %q in\n%q", want, colored)
 		}
 	}
 }

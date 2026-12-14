@@ -105,12 +105,13 @@ func addOneTimePlaybookOptions(fs *flag.FlagSet) oneTimePlaybookOptions {
 // vault store and one set of credentials, so the vault is unlocked and each
 // credential is asked for at most once.
 type oneTimePlaybookInspector struct {
-	settingsFile string
-	inventory    config.Inventory
-	controller   controller.Controller
-	asJSON       bool
-	releaseLease func()
-	dryruns      []*controller.Run
+	settingsFile  string
+	inventory     config.Inventory
+	controller    controller.Controller
+	asJSON        bool
+	releaseLease  func()
+	clearProgress func()
+	dryruns       []*controller.Run
 }
 
 func newOneTimePlaybookInspector(ctx context.Context, settingsFile string, options oneTimePlaybookOptions) (*oneTimePlaybookInspector, error) {
@@ -128,14 +129,22 @@ func newOneTimePlaybookInspector(ctx context.Context, settingsFile string, optio
 	if err != nil {
 		return nil, err
 	}
+	inspector := &oneTimePlaybookInspector{settingsFile: settingsFile, inventory: inventory, asJSON: *options.asJSON}
 	c := controller.Controller{State: state, RunnerDir: runnerDir}
-	c.Credentials = &access.Credentials{Interactive: !*options.nonInteractive && !*options.asJSON && access.IsTerminal(int(os.Stdin.Fd())), Context: ctx, Notify: func(message string) { fmt.Fprintln(os.Stderr, escapeControlCharacters(message)) }}
+	c.Credentials = &access.Credentials{Interactive: !*options.nonInteractive && !*options.asJSON && access.IsTerminal(int(os.Stdin.Fd())), Context: ctx, Notify: func(message string) {
+		if inspector.clearProgress != nil {
+			inspector.clearProgress()
+		}
+		fmt.Fprintln(os.Stderr, escapeControlCharacters(message))
+	}}
 	c.Secrets = &secrets.Store{PasswordFile: *options.passwordFile, Interactive: c.Credentials.Interactive, Prompt: c.Credentials.ReadPassword}
 	release, err := c.UseHistory()
 	if err != nil {
 		return nil, err
 	}
-	return &oneTimePlaybookInspector{settingsFile: settingsFile, inventory: inventory, controller: c, asJSON: *options.asJSON, releaseLease: release}, nil
+	inspector.controller = c
+	inspector.releaseLease = release
+	return inspector, nil
 }
 
 // close lets other commands clean up the run history again, and removes the
@@ -158,7 +167,13 @@ func (i *oneTimePlaybookInspector) inventoryLine() string {
 func (i *oneTimePlaybookInspector) inspect(ctx context.Context, p config.Project, inv config.Inventory) (checkedOneTimePlaybook, error) {
 	c := i.controller
 	c.Selection = controller.Identity{EntryPoint: i.settingsFile, Project: p.Project, Inventory: inv.Name, Playbook: p.PlaybookName}
-	c.Progress = oneTimePlaybookProgress(os.Stderr, p.PlaybookName, i.asJSON)
+	progress, clear := oneTimePlaybookProgress(os.Stderr, p.PlaybookName, i.asJSON, access.IsTerminal(int(os.Stderr.Fd())), styleFor(os.Stderr))
+	i.clearProgress = clear
+	defer func() {
+		clear()
+		i.clearProgress = nil
+	}()
+	c.Progress = progress
 	r, err := dryrunOfOneTimePlaybook(ctx, c, p, inv)
 	if r == nil {
 		return checkedOneTimePlaybook{Name: p.PlaybookName, Done: []nodeState{}, StillNeeded: []nodeState{}, NotKnown: []nodeState{}, NotInspectedReason: fmt.Sprintf("inspected nothing: %v", err)}, err
@@ -167,23 +182,51 @@ func (i *oneTimePlaybookInspector) inspect(ctx context.Context, p config.Project
 	return checkOfDryrun(r), err
 }
 
-// oneTimePlaybookProgress shows on standard error how far the dryrun of one
-// playbook is, at most once a second, and the notice of a stop request.
-func oneTimePlaybookProgress(w io.Writer, playbook string, asJSON bool) func(*controller.Run) {
-	w = terminalSafe(w)
-	stopNotice := liveProgress(w, true)
+// oneTimePlaybookProgress shows an in-place TTY spinner on standard error
+// while a one-time playbook's dryrun runs, and stays quiet (except Ctrl-C
+// stop notices) when standard error is not an interactive terminal.
+func oneTimePlaybookProgress(w io.Writer, playbook string, asJSON, tty bool, st style) (progress func(*controller.Run), clear func()) {
+	if !tty && !st.color {
+		w = terminalSafe(w)
+	}
 	var last time.Time
 	previous := ""
-	return func(r *controller.Run) {
-		stopNotice(r)
-		if asJSON || time.Since(last) < time.Second {
+	stopping := false
+	hasTransient := false
+	frame := 0
+	clear = func() {
+		if hasTransient {
+			fmt.Fprint(w, "\r\033[2K")
+			hasTransient = false
+		}
+	}
+	safePlaybook := escapeControlCharacters(playbook)
+	progress = func(r *controller.Run) {
+		if r.StopRequested && !stopping {
+			stopping = true
+			clear()
+			fmt.Fprintln(w, "Stop requested. No new work will start.\nEach node will finish the current node task or node task block.\nWaiting for the nodes to stop. Press Ctrl-C again to leave the display.")
+			last = time.Time{}
+		}
+		if asJSON || !tty {
 			return
 		}
-		if line := summary(r); line != previous {
-			fmt.Fprintf(w, "Inspecting %s: %s\n", playbook, line)
+		if time.Since(last) < 250*time.Millisecond {
+			return
+		}
+		spin := spinnerFrames[frame%len(spinnerFrames)]
+		frame++
+		line := st.accent(spin) + " " + st.bold("Inspecting "+safePlaybook)
+		if s := summary(r); s != "" {
+			line += "  " + st.dim(escapeControlCharacters(s))
+		}
+		if line != previous {
+			fmt.Fprintf(w, "\r\033[2K%s", line)
+			hasTransient = true
 			previous, last = line, time.Now()
 		}
 	}
+	return progress, clear
 }
 
 // checkOfDryrun reads each node's state from all of its node jobs of one
@@ -387,35 +430,50 @@ func doneOnServers(done, selected int) string {
 // three states in their order, leaving out a state that has no node. The
 // automatic output names the nodes that are not done; nodes output names
 // every node and adds the dryrun's run ID; summary output prints only counts.
-func showCheckedOneTimePlaybook(w io.Writer, p checkedOneTimePlaybook, mode string) {
+func showCheckedOneTimePlaybook(w io.Writer, p checkedOneTimePlaybook, mode string, st style) {
 	// The reasons quote what nodes and the dryrun reported.
-	w = terminalSafe(w)
-	fmt.Fprintln(w, p.Name)
-	line := func(text string, nodes []nodeState, named, withReasons bool) {
-		if len(nodes) == 0 {
-			return
+	if !st.color {
+		w = terminalSafe(w)
+	}
+	fmt.Fprintln(w, st.bold(escapeControlCharacters(p.Name)))
+	nodeNames := func(nodes []nodeState) string {
+		names := make([]string, len(nodes))
+		for i, node := range nodes {
+			names[i] = escapeControlCharacters(node.Node)
 		}
-		if named {
-			names := make([]string, len(nodes))
-			for i, node := range nodes {
-				names[i] = node.Node
-				if withReasons {
-					names[i] += " (" + node.Reason + ")"
-				}
-			}
-			text += ": " + strings.Join(names, ", ")
+		return strings.Join(names, ", ")
+	}
+	if len(p.Done) > 0 {
+		text := st.ok("✓ " + doneOnServers(len(p.Done), len(p.Done)+len(p.StillNeeded)+len(p.NotKnown)))
+		if mode == "nodes" {
+			text += ": " + nodeNames(p.Done)
 		}
 		fmt.Fprintln(w, "  "+text)
 	}
-	line(doneOnServers(len(p.Done), len(p.Done)+len(p.StillNeeded)+len(p.NotKnown)), p.Done, mode == "nodes", false)
-	line("still needed on "+serverCount(len(p.StillNeeded)), p.StillNeeded, mode != "summary", false)
-	line("not known on "+serverCount(len(p.NotKnown)), p.NotKnown, mode != "summary", true)
+	if len(p.StillNeeded) > 0 {
+		text := st.changed("• still needed on " + serverCount(len(p.StillNeeded)))
+		if mode != "summary" {
+			text += ": " + nodeNames(p.StillNeeded)
+		}
+		fmt.Fprintln(w, "  "+text)
+	}
+	if len(p.NotKnown) > 0 {
+		label := "✗ not known on " + serverCount(len(p.NotKnown))
+		if mode == "summary" {
+			fmt.Fprintln(w, "  "+st.failed(label))
+		} else {
+			fmt.Fprintln(w, "  "+st.failed(label+":"))
+			for _, node := range p.NotKnown {
+				fmt.Fprintf(w, "    %s: %s\n", st.bold(escapeControlCharacters(node.Node)), escapeControlCharacters(node.Reason))
+			}
+		}
+	}
 	if p.NotInspectedReason != "" {
-		fmt.Fprintln(w, "  "+p.NotInspectedReason)
+		fmt.Fprintln(w, "  "+st.failed("✗ "+escapeControlCharacters(p.NotInspectedReason)))
 	}
 	if mode == "nodes" && p.RunID != "" {
 		id := controller.ShortID(p.RunID)
-		fmt.Fprintf(w, "  inspected by dryrun %s; mmx results %s --diff shows what a server still needs\n", id, id)
+		fmt.Fprintln(w, "  "+st.dim(fmt.Sprintf("inspected by dryrun %s; mmx results %s --diff shows what a server still needs", id, id)))
 	}
 }
 
@@ -458,13 +516,14 @@ func checkOneTimePlaybooksCommand(ctx context.Context, args []string) (int, erro
 	}
 	defer inspector.close()
 	check := oneTimePlaybookCheck{SchemaVersion: 1, Inventory: inspector.inventory.Name, OneTimePlaybooks: []checkedOneTimePlaybook{}}
+	outStyle := styleFor(os.Stdout)
 	if !*options.asJSON {
-		fmt.Println(inspector.inventoryLine() + "\n")
+		fmt.Println(outStyle.dim(escapeControlCharacters(inspector.inventoryLine())) + "\n")
 		if len(names) == 0 {
 			fmt.Printf("No outstanding one-time playbook: %s/ holds none outside completed/.\n", config.OneTimePlaybooksDirectory)
 		}
 	}
-	for _, name := range names {
+	for idx, name := range names {
 		checked := checkedOneTimePlaybook{Name: name, Done: []nodeState{}, StillNeeded: []nodeState{}, NotKnown: []nodeState{}}
 		p, inv, err := config.Load(settingsFile, name, inspector.inventory.Name, nil)
 		if err == nil {
@@ -478,7 +537,10 @@ func checkOneTimePlaybooksCommand(ctx context.Context, args []string) (int, erro
 		}
 		check.OneTimePlaybooks = append(check.OneTimePlaybooks, checked)
 		if !*options.asJSON {
-			showCheckedOneTimePlaybook(os.Stdout, checked, *mode)
+			if idx > 0 {
+				fmt.Println()
+			}
+			showCheckedOneTimePlaybook(os.Stdout, checked, *mode, outStyle)
 		}
 		// After Ctrl-C the report holds the playbooks inspected so far.
 		if ctx.Err() != nil {

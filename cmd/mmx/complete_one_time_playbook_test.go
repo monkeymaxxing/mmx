@@ -37,7 +37,7 @@ func TestCompleteOneTimePlaybookMovesAPlaybookThatNoNodeNeeds(t *testing.T) {
 	out, code, err := captureCommand(t, "complete-one-time-playbook", removeOldRubyManager)
 	want := "Inventory: example (inventories/example.yml)\n\n" +
 		removeOldRubyManager + "\n" +
-		"  done on all 4 servers\n" +
+		"  ✓ done on all 4 servers\n" +
 		"\nCompleted: moved " + file + " to " + completed + ".\n"
 	if code != 0 || err != nil || out != want {
 		t.Fatalf("%d %v, got\n%s\nwant\n%s", code, err, out, want)
@@ -65,7 +65,7 @@ func TestCompleteOneTimePlaybookMovesAPlaybookThatNoNodeNeeds(t *testing.T) {
 	if _, code, err := captureCommand(t, "validate"); code != 0 || err != nil {
 		t.Fatal(code, err)
 	}
-	if out, code, err := captureCommand(t, "check-one-time-playbooks"); code != 0 || err != nil || strings.Contains(out, removeOldRubyManager) || !strings.Contains(out, stopOldMetricsAgent+"\n  done on all 2 servers\n") {
+	if out, code, err := captureCommand(t, "check-one-time-playbooks"); code != 0 || err != nil || strings.Contains(out, removeOldRubyManager) || !strings.Contains(out, stopOldMetricsAgent+"\n  ✓ done on all 2 servers\n") {
 		t.Fatal(code, err, out)
 	}
 	for _, command := range []string{"complete-one-time-playbook", "dryrun", "run", "validate"} {
@@ -123,17 +123,17 @@ func TestCompleteOneTimePlaybookRefusesWhileANodeNeedsItOrIsNotKnown(t *testing.
 		report, cause string
 	}{
 		{"a node still needs it", map[string]nodeAnswer{"app02": wouldChange}, 2,
-			"  done on 3 of 4 servers\n  still needed on 1 server: app02\n",
-			"1 node still needs the one-time playbook; run the one-time playbook with mmx run " + removeOldRubyManager + "; mmx results "},
+			"  ✓ done on 3 of 4 servers\n  • still needed on 1 server: app02\n",
+			"1 node still needs the one-time playbook\n  Run the playbook:   mmx run " + removeOldRubyManager + "\n  Inspect the check:  mmx results "},
 		{"two nodes still need it", map[string]nodeAnswer{"app02": wouldChange, "app04": wouldChange}, 2,
-			"  done on 2 of 4 servers\n  still needed on 2 servers: app02, app04\n",
-			"2 nodes still need the one-time playbook; run the one-time playbook with mmx run " + removeOldRubyManager + "; mmx results "},
+			"  ✓ done on 2 of 4 servers\n  • still needed on 2 servers: app02, app04\n",
+			"2 nodes still need the one-time playbook\n  Run the playbook:   mmx run " + removeOldRubyManager + "\n  Inspect the check:  mmx results "},
 		{"a node is not known", map[string]nodeAnswer{"app03": serverIsDown("app03")}, 3,
-			"  done on 3 of 4 servers\n  not known on 1 server: app03 (" + serverIsDownReason("app03") + ")\n",
-			"the state of 1 server is not known; mmx results "},
+			"  ✓ done on 3 of 4 servers\n  ✗ not known on 1 server:\n    app03: " + serverIsDownReason("app03") + "\n",
+			"the state of 1 server is not known\n  Inspect the check:  mmx results "},
 		{"a node still needs it and a node is not known", map[string]nodeAnswer{"app01": wouldChange, "app02": serverIsDown("app02"), "app03": serverIsDown("app03")}, 3,
-			"  done on 1 of 4 servers\n  still needed on 1 server: app01\n  not known on 2 servers: app02 (" + serverIsDownReason("app02") + "), app03 (" + serverIsDownReason("app03") + ")\n",
-			"1 node still needs the one-time playbook, and the state of 2 servers is not known; run the one-time playbook with mmx run " + removeOldRubyManager + "; mmx results "},
+			"  ✓ done on 1 of 4 servers\n  • still needed on 1 server: app01\n  ✗ not known on 2 servers:\n    app02: " + serverIsDownReason("app02") + "\n    app03: " + serverIsDownReason("app03") + "\n",
+			"1 node still needs the one-time playbook, and the state of 2 servers is not known\n  Run the playbook:   mmx run " + removeOldRubyManager + "\n  Inspect the check:  mmx results "},
 	} {
 		standIn := useNodesStandIn(t, map[string]map[string]nodeAnswer{removeOldRubyManager: tc.answers})
 		out, code, err := captureCommand(t, "complete-one-time-playbook", removeOldRubyManager)
@@ -141,7 +141,7 @@ func TestCompleteOneTimePlaybookRefusesWhileANodeNeedsItOrIsNotKnown(t *testing.
 			t.Fatalf("%s: exit code %d, got\n%s\nwant\n%s", tc.name, code, out, want)
 		}
 		if want := "one-time playbook " + removeOldRubyManager + " is not completed and stays in one_time_playbooks/: " + tc.cause; err == nil || !strings.HasPrefix(err.Error(), want) ||
-			!strings.HasSuffix(err.Error(), "; mmx results "+shortRunID(standIn)+" --diff shows what the check found on each server") {
+			!strings.HasSuffix(err.Error(), "mmx results "+shortRunID(standIn)+" --diff") {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
 		unchangedOnDisk()
@@ -169,7 +169,7 @@ func TestCompleteOneTimePlaybookNamesTheInventoriesItDidNotInspect(t *testing.T)
 	useNodesStandIn(t, map[string]map[string]nodeAnswer{removeOldRubyManager: {"production02": wouldChange}})
 	out, code, err := captureCommand(t, "complete-one-time-playbook", removeOldRubyManager, "--inventory", "production")
 	note := "\nNote: MMX inspected nodes only in inventory production. MMX did not inspect nodes in other inventories, example and staging. Before completing a one-time playbook, check every inventory with mmx check-one-time-playbooks --inventory NAME.\n"
-	if want := "Inventory: production (inventories/production.yml)\n\n" + removeOldRubyManager + "\n  done on 1 of 2 servers\n  still needed on 1 server: production02\n" + note; code != 2 || err == nil || out != want {
+	if want := "Inventory: production (inventories/production.yml)\n\n" + removeOldRubyManager + "\n  ✓ done on 1 of 2 servers\n  • still needed on 1 server: production02\n" + note; code != 2 || err == nil || out != want {
 		t.Fatalf("%d %v, got\n%s\nwant\n%s", code, err, out, want)
 	}
 	out, code, err = captureCommand(t, "complete-one-time-playbook", removeOldRubyManager, "--inventory", "production", "--json")
@@ -180,7 +180,7 @@ func TestCompleteOneTimePlaybookNamesTheInventoriesItDidNotInspect(t *testing.T)
 	// The same check with another inventory completes the playbook, and the
 	// note then says how to make it runnable again for the others.
 	out, code, err = captureCommand(t, "complete-one-time-playbook", removeOldRubyManager, "--inventory", "staging")
-	want := "Inventory: staging (inventories/staging.yml)\n\n" + removeOldRubyManager + "\n  done on the 1 server\n" +
+	want := "Inventory: staging (inventories/staging.yml)\n\n" + removeOldRubyManager + "\n  ✓ done on the 1 server\n" +
 		"\nCompleted: moved one_time_playbooks/" + removeOldRubyManager + ".yml to one_time_playbooks/completed/" + removeOldRubyManager + ".yml.\n" +
 		"\nNote: MMX inspected nodes only in inventory staging. MMX did not inspect nodes in other inventories, example and production. Before completing a one-time playbook, check every inventory with mmx check-one-time-playbooks --inventory NAME.\n" +
 		"If a node in another inventory still needs the completed one-time playbook, move the playbook file back to one_time_playbooks/ and run the playbook with the inventory that contains the node.\n"
@@ -216,7 +216,7 @@ func TestCompleteOneTimePlaybookNamesFilesFromASubdirectory(t *testing.T) {
 	useNodesStandIn(t, nil)
 	t.Chdir(filepath.Join(root, "playbooks"))
 	out, code, err := captureCommand(t, "complete-one-time-playbook", removeOldRubyManager)
-	want := "Inventory: example (../inventories/example.yml)\n\n" + removeOldRubyManager + "\n  done on all 4 servers\n" +
+	want := "Inventory: example (../inventories/example.yml)\n\n" + removeOldRubyManager + "\n  ✓ done on all 4 servers\n" +
 		"\nCompleted: moved ../one_time_playbooks/" + removeOldRubyManager + ".yml to ../one_time_playbooks/completed/" + removeOldRubyManager + ".yml.\n"
 	if code != 0 || err != nil || out != want {
 		t.Fatalf("%d %v, got\n%s\nwant\n%s", code, err, out, want)
@@ -247,8 +247,8 @@ func TestCompleteOneTimePlaybookRefusesWhatItCannotDo(t *testing.T) {
 	// inspected nothing, so the command refuses.
 	standIn.selectsNoNode = removeOldRubyManager
 	out, code, err := captureCommand(t, "complete-one-time-playbook", removeOldRubyManager)
-	if want := "Inventory: example (inventories/example.yml)\n\n" + removeOldRubyManager + "\n  inspected nothing: the playbook selects no node of inventory example\n\nNote: "; code != 3 || err == nil || !strings.HasPrefix(out, want) ||
-		!strings.HasPrefix(err.Error(), "one-time playbook "+removeOldRubyManager+" is not completed and stays in one_time_playbooks/: inspected nothing: the playbook selects no node of inventory example; mmx results ") {
+	if want := "Inventory: example (inventories/example.yml)\n\n" + removeOldRubyManager + "\n  ✗ inspected nothing: the playbook selects no node of inventory example\n\nNote: "; code != 3 || err == nil || !strings.HasPrefix(out, want) ||
+		!strings.HasPrefix(err.Error(), "one-time playbook "+removeOldRubyManager+" is not completed and stays in one_time_playbooks/: inspected nothing: the playbook selects no node of inventory example\n  Inspect the check:  mmx results ") {
 		t.Fatalf("%d %v\n%s", code, err, out)
 	}
 	if _, err := os.Stat("one_time_playbooks/completed"); !os.IsNotExist(err) {

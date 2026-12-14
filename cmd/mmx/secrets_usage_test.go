@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"mmx/internal/config"
 )
 
 // secretsUsageProject adds playbooks, a role, and connection secrets to the
@@ -66,7 +68,7 @@ func TestSecretsUsageShowsWhereEachKeyIsUsed(t *testing.T) {
 	root, passwordFile := secretsUsageProject(t)
 	stdout, stderr, code := secretsOutput(t, "usage", "--vault-password-file", passwordFile)
 	want := `api_token               environment variable SHOP_API_TOKEN
-  playbooks/site.yml:11             shell env API_TOKEN
+  playbooks/site.yml:11   shell env API_TOKEN
 
 database_password       vault secrets_vault.age
   playbooks/deploy_platform.yml:8   shell env DATABASE_PASSWORD
@@ -77,10 +79,10 @@ old_cdn_token           vault secrets_vault.age
   (never referenced)
 
 session_cookie_secret   not defined
-  playbooks/site.yml:12             shell env SESSION_COOKIE_SECRET
+  playbooks/site.yml:12   shell env SESSION_COOKIE_SECRET
 
 sudo_password           vault secrets_vault.age
-  inventories/production.yml:4      node web01, sudo_password
+  inventories/production.yml:4   node web01, sudo_password
 
 Referenced but not defined:   session_cookie_secret (playbooks/site.yml:12)
 Defined but never referenced: old_cdn_token
@@ -198,7 +200,7 @@ func TestSecretsUsageUnlocksTheVaultOnlyWhenThereIsOne(t *testing.T) {
 	stdout, stderr, code := secretsOutput(t, "usage", "--inventory", "staging", "--non-interactive")
 	if code != 1 || stderr != "" || strings.Contains(stdout, "sudo_password") || !strings.Contains(stdout, "database_password       not defined\n") ||
 		!strings.Contains(stdout, "api_token               environment variable SHOP_API_TOKEN\n") ||
-		!strings.HasSuffix(stdout, "\nReferenced but not defined:   database_password (playbooks/deploy_platform.yml:8), session_cookie_secret (playbooks/site.yml:12)\nDefined but never referenced: (none)\n") {
+		!strings.HasSuffix(stdout, "\nReferenced but not defined:\n  database_password (playbooks/deploy_platform.yml:8)\n  session_cookie_secret (playbooks/site.yml:12)\nDefined but never referenced: (none)\n") {
 		t.Fatalf("exit code %d\n%s%s", code, stdout, stderr)
 	}
 	// The same from a directory below the project root. The places stay as
@@ -333,7 +335,90 @@ Defined but never referenced: (none)
 	// In the staging inventory the group has a node: every key is needed.
 	stdout, stderr, code = secretsOutput(t, "usage", "--inventory", "staging", "--non-interactive")
 	if code != 1 || stderr != "" || strings.Contains(stdout, "not needed") ||
-		!strings.HasSuffix(stdout, "\nReferenced but not defined:   resolved_token (playbooks/site.yml:42), shared_token (playbooks/site.yml:10), staging_database_password (playbooks/site.yml:19), staging_rollout_token (playbooks/site.yml:33)\nDefined but never referenced: (none)\n") {
+		!strings.HasSuffix(stdout, "\nReferenced but not defined:\n  resolved_token (playbooks/site.yml:42)\n  shared_token (playbooks/site.yml:10)\n  staging_database_password (playbooks/site.yml:19)\n  staging_rollout_token (playbooks/site.yml:33)\nDefined but never referenced: (none)\n") {
 		t.Fatalf("exit code %d\n%s%s", code, stdout, stderr)
+	}
+}
+
+func TestSecretsUsagePerKeyAlignmentCapAndTTYStyling(t *testing.T) {
+	t.Parallel()
+	keys := []secretKeyUsage{
+		{
+			Key:    "deep_key",
+			Source: &secretKeySource{Vault: "secrets_vault.age"},
+			Uses: []config.SecretUse{
+				{
+					File:   "playbooks/site.yml",
+					Line:   4,
+					UsedBy: "role outer, input token",
+					UsesInsideTheRole: []config.SecretUse{
+						{File: "roles/a_very_long_nested_role_name/tasks/deeply_nested_configuration.yml", Line: 120, UsedBy: "file /etc/deep.conf (content)"},
+					},
+				},
+			},
+		},
+		{
+			Key:    "missing_key",
+			Source: nil,
+			Uses:   []config.SecretUse{{File: "playbooks/a.yml", Line: 2, UsedBy: "shell env MISSING"}},
+		},
+	}
+	var plain strings.Builder
+	if err := writeSecretsUsage(&plain, keys, []string{"missing_key (playbooks/a.yml:2)", "other_missing (playbooks/b.yml:3)"}, []string{"unused_a", "unused_b"}, true, style{}); err != nil {
+		t.Fatal(err)
+	}
+	wantPlain := "deep_key      vault secrets_vault.age\n" +
+		"  playbooks/site.yml:4   role outer, input token\n" +
+		"    roles/a_very_long_nested_role_name/tasks/deeply_nested_configuration.yml:120   file /etc/deep.conf (content)\n\n" +
+		"missing_key   not defined\n" +
+		"  playbooks/a.yml:2   shell env MISSING\n\n" +
+		"Referenced but not defined:\n" +
+		"  missing_key (playbooks/a.yml:2)\n" +
+		"  other_missing (playbooks/b.yml:3)\n" +
+		"Defined but never referenced:\n" +
+		"  unused_a\n" +
+		"  unused_b\n"
+	if plain.String() != wantPlain {
+		t.Fatalf("got\n%s\nwant\n%s", plain.String(), wantPlain)
+	}
+
+	var colored strings.Builder
+	if err := writeSecretsUsage(&colored, keys, []string{"missing_key (playbooks/a.yml:2)"}, nil, true, style{color: true}); err != nil {
+		t.Fatal(err)
+	}
+	got := colored.String()
+	for _, want := range []string{
+		"\x1b[1mmissing_key\x1b[0m   \x1b[1;31mnot defined\x1b[0m\n",
+		"\x1b[1mReferenced but not defined:\x1b[0m   \x1b[1;31mmissing_key (playbooks/a.yml:2)\x1b[0m\n",
+		"\x1b[1mDefined but never referenced:\x1b[0m \x1b[2m(none)\x1b[0m\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in\n%q", want, got)
+		}
+	}
+}
+
+func TestSecretsHelpIsAlignedSubcommandTable(t *testing.T) {
+	t.Parallel()
+	var out strings.Builder
+	writeSecretsHelp(&out, style{})
+	text := out.String()
+	for _, want := range []string{
+		"Usage: mmx secrets <command> [options]",
+		"\nCommands\n",
+		"  edit ",
+		"  usage [KEY] ",
+		"  write-passphrase-file ",
+		"\nOptions\n",
+		"  --vault-password-file PATH ",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q in\n%s", want, text)
+		}
+	}
+	for _, line := range strings.Split(text, "\n") {
+		if len(line) > 120 {
+			t.Fatalf("help line too long (%d chars): %q", len(line), line)
+		}
 	}
 }

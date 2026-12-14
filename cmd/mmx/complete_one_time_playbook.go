@@ -90,8 +90,9 @@ func completeOneTimePlaybookCommand(ctx context.Context, args []string) (int, er
 	if err != nil {
 		return 4, err
 	}
+	outStyle := styleFor(os.Stdout)
 	if !*options.asJSON {
-		fmt.Println(inspector.inventoryLine() + "\n")
+		fmt.Println(outStyle.dim(escapeControlCharacters(inspector.inventoryLine())) + "\n")
 	}
 	checked, err := inspector.inspect(ctx, p, inv)
 	if err != nil && !errors.Is(err, context.Canceled) {
@@ -108,7 +109,7 @@ func completeOneTimePlaybookCommand(ctx context.Context, args []string) (int, er
 		code = 130
 	}
 	if !*options.asJSON {
-		showCheckedOneTimePlaybook(os.Stdout, checked, "auto")
+		showCheckedOneTimePlaybook(os.Stdout, checked, "auto", outStyle)
 	}
 	if code == 0 {
 		firstLine := fmt.Sprintf("# Completed %s: %s.\n", time.Now().Format("2006-01-02"), doneOnServers(len(checked.Done), len(checked.Done)))
@@ -123,7 +124,7 @@ func completeOneTimePlaybookCommand(ctx context.Context, args []string) (int, er
 		}
 	} else {
 		if code == 0 {
-			fmt.Printf("\nCompleted: moved %s to %s.\n", displayPath(file), displayPath(completedFile))
+			fmt.Printf("\n%s\n", outStyle.ok(fmt.Sprintf("Completed: moved %s to %s.", escapeControlCharacters(displayPath(file)), escapeControlCharacters(displayPath(completedFile)))))
 		}
 		if others := completion.InventoriesNotInspected; len(others) > 0 && code != 130 {
 			fmt.Printf("\nNote: MMX inspected nodes only in inventory %s. MMX did not inspect nodes in %s. Before completing a one-time playbook, check every inventory with mmx check-one-time-playbooks --inventory NAME.\n", inv.Name, otherInventories(others))
@@ -160,14 +161,15 @@ func notCompletedError(checked checkedOneTimePlaybook) error {
 	if checked.NotInspectedReason != "" {
 		causes = append(causes, checked.NotInspectedReason)
 	}
-	advice := ""
+	var text strings.Builder
+	fmt.Fprintf(&text, "one-time playbook %s is not completed and stays in %s/: %s", checked.Name, config.OneTimePlaybooksDirectory, strings.Join(causes, ", and "))
 	if len(checked.StillNeeded) > 0 {
-		advice += fmt.Sprintf("; run the one-time playbook with mmx run %s", checked.Name)
+		fmt.Fprintf(&text, "\n  Run the playbook:   mmx run %s", checked.Name)
 	}
 	if checked.RunID != "" {
-		advice += fmt.Sprintf("; mmx results %s --diff shows what the check found on each server", controller.ShortID(checked.RunID))
+		fmt.Fprintf(&text, "\n  Inspect the check:  mmx results %s --diff", controller.ShortID(checked.RunID))
 	}
-	return fmt.Errorf("one-time playbook %s is not completed and stays in %s/: %s%s", checked.Name, config.OneTimePlaybooksDirectory, strings.Join(causes, ", and "), advice)
+	return errors.New(text.String())
 }
 
 func completedFileExistsError(file, completedFile string) error {

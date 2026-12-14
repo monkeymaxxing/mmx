@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -75,11 +76,17 @@ func newNodesView(playbook string, inv config.Inventory, inspection config.Inspe
 
 // showNodes prints the view. Summary output, the automatic choice above ten
 // nodes, gives counts per group and fleet stage instead of node lists.
-func showNodes(out io.Writer, view nodesView, mode string, asJSON bool) (int, error) {
+func showNodes(out io.Writer, view nodesView, mode string, asJSON bool, styles ...style) (int, error) {
 	if asJSON {
 		return encode(view)
 	}
-	out = terminalSafe(out)
+	var st style
+	if len(styles) > 0 {
+		st = styles[0]
+	}
+	if !st.color {
+		out = terminalSafe(out)
+	}
 	if mode == "auto" {
 		mode = "nodes"
 		if len(view.Nodes) > 10 {
@@ -92,47 +99,57 @@ func showNodes(out io.Writer, view nodesView, mode string, asJSON bool) (int, er
 		}
 		return strings.Join(nodes, ", ")
 	}
-	w := tabwriter.NewWriter(out, 0, 0, 3, ' ', 0)
 	if view.Playbook != "" {
-		fmt.Fprintf(w, "Playbook: %s   ", view.Playbook)
+		fmt.Fprintf(out, "Playbook: %s   ", escapeControlCharacters(view.Playbook))
 	}
-	fmt.Fprintf(w, "Inventory: %s (%s, %s)\n", view.Inventory, displayPath(view.InventoryFile), nodeCount(len(view.Nodes)))
+	fmt.Fprintf(out, "Inventory: %s (%s, %s)\n", escapeControlCharacters(view.Inventory), escapeControlCharacters(displayPath(view.InventoryFile)), nodeCount(len(view.Nodes)))
 	if len(view.Limit) > 0 {
-		fmt.Fprintf(w, "Limit: %s\n", strings.Join(view.Limit, ","))
+		fmt.Fprintf(out, "Limit: %s\n", escapeControlCharacters(strings.Join(view.Limit, ",")))
 	}
 	if len(view.OnlyFleetStages) > 0 {
-		fmt.Fprintf(w, "Only fleet stages: %s\n", strings.Join(view.OnlyFleetStages, ","))
+		fmt.Fprintf(out, "Only fleet stages: %s\n", escapeControlCharacters(strings.Join(view.OnlyFleetStages, ",")))
 	}
 	if mode != "summary" {
-		fmt.Fprintln(w, "\nNodes")
+		fmt.Fprintln(out, "\n"+st.heading("Nodes"))
+		w := tabwriter.NewWriter(out, 0, 0, 3, ' ', 0)
 		for _, h := range view.Nodes {
 			user := h.User
 			if user == "" {
 				user = "-"
 			}
-			fmt.Fprintf(w, "  %s\t%s\t%s\t%s\n", h.Name, h.Address, user, strings.Join(h.Groups, ", "))
+			fmt.Fprintf(w, "  %s\t%s\t%s\t%s\n", escapeControlCharacters(h.Name), escapeControlCharacters(h.Address), escapeControlCharacters(user), escapeControlCharacters(strings.Join(h.Groups, ", ")))
+		}
+		if err := w.Flush(); err != nil {
+			return 0, err
 		}
 	}
 	if len(view.Groups) > 0 {
-		fmt.Fprintln(w, "\nGroups")
+		fmt.Fprintln(out, "\n"+st.heading("Groups"))
+		w := tabwriter.NewWriter(out, 0, 0, 3, ' ', 0)
 		names := make([]string, 0, len(view.Groups))
 		for name := range view.Groups {
 			names = append(names, name)
 		}
 		sort.Strings(names)
 		for _, name := range names {
-			fmt.Fprintf(w, "  %s\t%s\n", name, list(view.Groups[name]))
+			fmt.Fprintf(w, "  %s\t%s\n", escapeControlCharacters(name), escapeControlCharacters(list(view.Groups[name])))
+		}
+		if err := w.Flush(); err != nil {
+			return 0, err
 		}
 	}
 	if len(view.FleetStages) == 0 {
-		return 0, w.Flush()
+		return 0, nil
 	}
-	heading := "\nFleet stages"
+	heading := "Fleet stages"
 	if len(view.Limit) > 0 {
 		heading += " (limit applied)"
 	}
-	fmt.Fprintln(w, heading)
-	for _, fleetStage := range view.FleetStages {
+	fmt.Fprintln(out, "\n"+st.heading(heading))
+	var buf bytes.Buffer
+	w := tabwriter.NewWriter(&buf, 0, 0, 3, ' ', 0)
+	leftOut := make([]bool, len(view.FleetStages))
+	for i, fleetStage := range view.FleetStages {
 		selected := list(fleetStage.Nodes)
 		written := selector(fleetStage.Selection)
 		if fleetStage.ExceptNodes != nil {
@@ -141,33 +158,49 @@ func showNodes(out io.Writer, view nodesView, mode string, asJSON bool) (int, er
 		switch {
 		case fleetStage.LeftOutByOnlyFleetStages:
 			selected = "none; left out by --only-fleet-stages"
+			leftOut[i] = true
 		case fleetStage.Runtime:
 			selected = "resolved during the run"
 		case fleetStage.LeftOutBecauseItSelectsNoNodes:
 			selected = "none; " + selectsNoNodes
+			leftOut[i] = true
 		case len(fleetStage.Nodes) == 0:
 			selected = "none; left out by the limit"
+			leftOut[i] = true
 		}
 		if fleetStage.NarrowedByWhen {
 			selected += "; narrowed during the run by `when`"
 		}
-		fmt.Fprintf(w, "  %s\t%s\t→ %s\n", fleetStage.FleetStage, written, selected)
+		fmt.Fprintf(w, "  %s\t%s\t→ %s\n", escapeControlCharacters(fleetStage.FleetStage), escapeControlCharacters(written), escapeControlCharacters(selected))
 	}
-	showHelperNodes(w, view.HelperNodes)
-	return 0, w.Flush()
+	w.Flush()
+	for i, line := range strings.Split(strings.TrimSuffix(buf.String(), "\n"), "\n") {
+		if i < len(leftOut) && leftOut[i] {
+			line = st.dim(line)
+		}
+		if _, err := fmt.Fprintln(out, line); err != nil {
+			return 0, err
+		}
+	}
+	showHelperNodes(out, view.HelperNodes, st)
+	return 0, nil
 }
 
 // showHelperNodes lists the nodes outside the limit that kept for_each_node
 // iterations work on, with those fleet stages. nodes, explain, dryrun, and
 // run print it before any connection.
-func showHelperNodes(out io.Writer, helpers []config.HelperNode) {
+func showHelperNodes(out io.Writer, helpers []config.HelperNode, styles ...style) {
 	if len(helpers) == 0 {
 		return
 	}
+	var st style
+	if len(styles) > 0 {
+		st = styles[0]
+	}
+	fmt.Fprintln(out, "\n"+st.heading("Nodes outside --limit that help selected nodes"))
 	w := tabwriter.NewWriter(out, 0, 0, 3, ' ', 0)
-	fmt.Fprintln(w, "\nNodes outside --limit that help selected nodes")
 	for _, helper := range helpers {
-		fmt.Fprintf(w, "  %s\t%s\n", helper.Node, strings.Join(helper.FleetStages, ", "))
+		fmt.Fprintf(w, "  %s\t%s\n", escapeControlCharacters(helper.Node), escapeControlCharacters(strings.Join(helper.FleetStages, ", ")))
 	}
 	w.Flush()
 }

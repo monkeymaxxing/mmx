@@ -294,3 +294,51 @@ func TestDescribeShowsAPrivateValueOfAnOfficialExtraModule(t *testing.T) {
 		t.Fatalf("private values in the JSON: %v", private)
 	}
 }
+
+func TestDescribeStylesSectionAndTopicHeadingsOnTTY(t *testing.T) {
+	t.Parallel()
+	entries, err := config.Descriptions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := formatModuleList(entries, nil, style{color: true})
+	for _, want := range []string{
+		"\x1b[1mCore modules (built into MMX), by topic\x1b[0m\n",
+		"\n\x1b[1m" + modules.CoreModuleTopics[0] + "\x1b[0m\n",
+		"\n\x1b[1mNode task forms that are not modules, and the settings every node task accepts\x1b[0m\n",
+	} {
+		if !strings.Contains(list, want) {
+			t.Fatalf("missing bold heading %q in\n%q", want, list)
+		}
+	}
+	d, err := config.Describe("file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := coreModuleReference(d, style{color: true})
+	for _, want := range []string{
+		"\x1b[1mfile\x1b[0m: core module, built into MMX\n",
+		"\n\x1b[1mFields\x1b[0m\n",
+		"\n\x1b[1mExample\x1b[0m\n",
+		"\x1b[1mDryrun:\x1b[0m ",
+	} {
+		if !strings.Contains(ref, want) {
+			t.Fatalf("missing bold heading %q in\n%q", want, ref)
+		}
+	}
+	nonCore := nonCoreModuleReference(config.NonCoreModule{
+		Name:      "probe",
+		Kind:      modules.KindProjectStarlark,
+		Directory: "external_modules/probe",
+		Summary:   "Probes the node.",
+	}, style{color: true})
+	for _, want := range []string{
+		"\x1b[1mprobe\x1b[0m: the project's own module",
+		"\n\x1b[1mInputs\x1b[0m\n",
+		"\n\x1b[1mOutputs\x1b[0m\n",
+	} {
+		if !strings.Contains(nonCore, want) {
+			t.Fatalf("missing bold heading %q in\n%q", want, nonCore)
+		}
+	}
+}

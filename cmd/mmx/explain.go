@@ -6,139 +6,159 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode/utf8"
 
 	"mmx/internal/config"
 	"mmx/internal/modules"
 )
 
-func explain(w io.Writer, view config.Inspection) error {
+func explain(w io.Writer, view config.Inspection, styles ...style) error {
+	var st style
+	if len(styles) > 0 {
+		st = styles[0]
+	}
+	if !st.color {
+		w = terminalSafe(w)
+	}
 	buffer := bufio.NewWriter(w)
 	w = buffer
-	fmt.Fprintf(w, "Project %s\n", view.Project)
+	fmt.Fprintf(w, "%s\n", st.heading("Project "+escapeControlCharacters(view.Project)))
 	if len(view.Limit) > 0 {
-		fmt.Fprintf(w, "Limit %s\n", strings.Join(view.Limit, ","))
+		fmt.Fprintf(w, "%s\n", st.dim("Limit "+escapeControlCharacters(strings.Join(view.Limit, ","))))
 	}
 	if len(view.OnlyFleetStages) > 0 {
-		fmt.Fprintf(w, "Only fleet stages %s\n", strings.Join(view.OnlyFleetStages, ","))
+		fmt.Fprintf(w, "%s\n", st.dim("Only fleet stages "+escapeControlCharacters(strings.Join(view.OnlyFleetStages, ","))))
 	}
 	for _, v := range view.CommandLineVars {
-		b, _ := json.Marshal(v.Value)
-		fmt.Fprintf(w, "Command-line variable %s = %s\n  from %s\n", v.Field, b, v.Source)
+		fmt.Fprintf(w, "Command-line variable %s = %s\n", st.bold(escapeControlCharacters(v.Field)), formatExplainValue(v.Value))
+		fmt.Fprintf(w, "  %s\n", st.dim("from "+escapeControlCharacters(v.Source.String())))
 	}
 	for _, fleetStage := range view.FleetStages {
-		nodes := strings.Join(fleetStage.Nodes, ", ")
+		var nodes string
 		switch {
 		case fleetStage.LeftOutByOnlyFleetStages:
-			nodes = "not selected; left out by --only-fleet-stages"
+			nodes = st.dim("not selected; left out by --only-fleet-stages")
 		case fleetStage.Runtime:
 			b, _ := json.Marshal(fleetStage.Selection)
-			nodes = "node selection resolved during the run: " + string(b)
+			nodes = st.dim("node selection resolved during the run: ") + escapeControlCharacters(string(b))
 		case fleetStage.LeftOutBecauseItSelectsNoNodes:
-			nodes = "not selected; " + selectsNoNodes
+			nodes = st.dim("not selected; " + selectsNoNodes)
 		case len(fleetStage.Nodes) == 0:
-			nodes = "not selected; left out by the limit"
+			nodes = st.dim("not selected; left out by the limit")
+		default:
+			nodes = st.accent(escapeControlCharacters(strings.Join(fleetStage.Nodes, ", ")))
 		}
 		if fleetStage.ForEachNodeLoop {
 			nodes = "for each node: " + nodes
 		}
-		fmt.Fprintf(w, "\n%s → %s\n", fleetStage.Path, nodes)
+		fmt.Fprintf(w, "\n%s → %s\n", st.bold(escapeControlCharacters(fleetStage.Path)), nodes)
+		hasMeta := false
 		if fleetStage.Condition != nil {
 			condition, _ := json.Marshal(fleetStage.Condition)
-			fmt.Fprintf(w, "  when: %s\n", condition)
+			fmt.Fprintf(w, "  when: %s\n", escapeControlCharacters(string(condition)))
+			hasMeta = true
 		}
 		if limit := string(fleetStage.MaxNodesAtOnce); limit != "" {
 			if fleetStage.ResolvedMaxNodesAtOnce != nil && strings.HasSuffix(limit, "%") {
 				limit += fmt.Sprintf(" = %d of %s", *fleetStage.ResolvedMaxNodesAtOnce, nodeCount(len(fleetStage.Nodes)))
 			}
-			fmt.Fprintf(w, "  max_nodes_at_once: %s\n", limit)
+			fmt.Fprintf(w, "  max_nodes_at_once: %s\n", escapeControlCharacters(limit))
+			hasMeta = true
 		}
 		if allowance := string(fleetStage.FailedNodesAllowed); allowance != "" {
 			if fleetStage.AllowedFailures != nil && strings.HasSuffix(allowance, "%") {
 				allowance += fmt.Sprintf(" = %d of %s", *fleetStage.AllowedFailures, nodeCount(len(fleetStage.Nodes)))
 			}
-			fmt.Fprintf(w, "  failed_nodes_allowed: %s\n", allowance)
+			fmt.Fprintf(w, "  failed_nodes_allowed: %s\n", escapeControlCharacters(allowance))
+			hasMeta = true
 		}
-		for _, task := range fleetStage.NodeTasks {
+		for taskIdx, task := range fleetStage.NodeTasks {
+			if taskIdx > 0 || hasMeta {
+				fmt.Fprintln(w)
+			}
 			action := task.Action
 			if label := moduleKindLabels[task.ModuleKind]; label != "" {
 				action += " (" + label + ")"
 			}
-			fmt.Fprintf(w, "  %s / %s: %s (%s)\n", task.Node, task.Path, action, task.Status)
-			fmt.Fprintf(w, "    at %s\n", task.Source)
+			fmt.Fprintf(w, "  %s / %s: %s %s\n",
+				st.accent(escapeControlCharacters(task.Node)),
+				st.bold(escapeControlCharacters(task.Path)),
+				escapeControlCharacters(action),
+				st.dim("("+escapeControlCharacters(task.Status)+")"))
+			fmt.Fprintf(w, "    %s\n", st.dim("at "+escapeControlCharacters(task.Source.String())))
 			for _, arg := range append(append([]config.Argument{}, task.Arguments...), task.Timing...) {
-				v := arg.Value
-				if arg.Status == "condition" {
-					v = arg.Reference
-				}
-				if arg.Status == "secret" {
+				var valueText string
+				switch arg.Status {
+				case "condition":
+					valueText = formatExplainValue(arg.Reference)
+				case "secret":
 					// A vault secret has a name; a secret output from another
 					// node has only its reference.
-					v = "secret: " + strings.Join(arg.Secrets, ", ")
+					secretText := "secret: " + strings.Join(arg.Secrets, ", ")
 					if len(arg.Secrets) == 0 {
-						v = fmt.Sprint("secret: ", arg.Reference)
+						secretText = fmt.Sprint("secret: ", arg.Reference)
 					}
+					valueText = st.changed(truncateExplainText(escapeControlCharacters(secretText), 240))
+				case "runtime", "conditional", "skipped":
+					valueText = st.dim(escapeControlCharacters(arg.Status + " (not evaluated)"))
+				default:
+					valueText = formatExplainValue(arg.Value)
 				}
-				if arg.Status == "runtime" || arg.Status == "conditional" || arg.Status == "skipped" {
-					v = arg.Status + " (not evaluated)"
-				}
-				b, _ := json.Marshal(v)
-				text := string(b)
-				if len(text) > 240 {
-					text = text[:237] + "..."
-				}
-				fmt.Fprintf(w, "    %s = %s\n", arg.Field, text)
-				fmt.Fprintf(w, "      from %s\n", arg.Source)
+				fmt.Fprintf(w, "    %s = %s\n", escapeControlCharacters(arg.Field), valueText)
+				fmt.Fprintf(w, "      %s\n", st.dim("from "+escapeControlCharacters(arg.Source.String())))
 				seen := map[config.Location]bool{arg.Source: true}
 				for _, at := range arg.Origins {
 					if at != (config.Location{}) && !seen[at] {
-						fmt.Fprintf(w, "      value from %s\n", at)
+						fmt.Fprintf(w, "      %s\n", st.dim("value from "+escapeControlCharacters(at.String())))
 						seen[at] = true
 					}
 				}
 				if arg.Reference != nil && (arg.Status == "runtime" || arg.Status == "conditional" || arg.Status == "skipped") {
-					reference, _ := json.Marshal(arg.Reference)
-					fmt.Fprintf(w, "      reference %s\n", reference)
+					fmt.Fprintf(w, "      %s\n", st.dim("reference "+formatExplainValue(arg.Reference)))
 				}
 			}
 			for _, rendered := range task.RenderedTemplates {
 				if rendered.Text == nil {
-					fmt.Fprintf(w, "    %s, not rendered by mmx explain: %s\n", rendered.Field, rendered.NotRenderedBecause)
+					fmt.Fprintf(w, "    %s, not rendered by mmx explain: %s\n", escapeControlCharacters(rendered.Field), escapeControlCharacters(rendered.NotRenderedBecause))
 					continue
 				}
-				fmt.Fprintf(w, "    %s, rendered%s:\n", rendered.Field, forNode(task.Node))
+				fmt.Fprintf(w, "    %s, rendered%s:\n", escapeControlCharacters(rendered.Field), escapeControlCharacters(forNode(task.Node)))
 				lines := strings.Split(strings.TrimSuffix(*rendered.Text, "\n"), "\n")
 				if *rendered.Text == "" {
 					lines = []string{"(empty)"}
 				}
 				for _, line := range lines {
-					fmt.Fprintln(w, strings.TrimRight("      "+line, " "))
+					fmt.Fprintln(w, strings.TrimRight("      "+escapeControlCharacters(line), " "))
 				}
 			}
 			for _, expanded := range task.ExpandedInventoryGroupRules {
-				fmt.Fprintf(w, "    %s%s, with one rule for each node of each from_inventory_group:\n", expanded.Field, forNode(task.Node))
+				fmt.Fprintf(w, "    %s%s, with one rule for each node of each from_inventory_group:\n", escapeControlCharacters(expanded.Field), escapeControlCharacters(forNode(task.Node)))
 				for _, rule := range expanded.Rules {
 					b, _ := json.Marshal(rule)
-					fmt.Fprintf(w, "      %s\n", b)
+					fmt.Fprintf(w, "      %s\n", escapeControlCharacters(string(b)))
 				}
 			}
 		}
 		for i, file := range fleetStage.SaveOnControllerMachine {
+			if i > 0 || len(fleetStage.NodeTasks) > 0 || hasMeta {
+				fmt.Fprintln(w)
+			}
 			from := "the output " + file.Output
 			if file.Template != "" {
 				from = fmt.Sprintf("the template %s (%s)", file.Template, file.TemplateFile)
 			}
-			fmt.Fprintf(w, "  %s: writes on the controller machine from %s, permissions_mode %s\n", config.ControllerMachineFileField(i), from, file.PermissionsMode)
-			fmt.Fprintf(w, "    at %s\n", file.Source)
+			fmt.Fprintf(w, "  %s: writes on the controller machine from %s, permissions_mode %s\n", st.bold(config.ControllerMachineFileField(i)), escapeControlCharacters(from), escapeControlCharacters(file.PermissionsMode))
+			fmt.Fprintf(w, "    %s\n", st.dim("at "+escapeControlCharacters(file.Source.String())))
 			for _, saved := range file.Files {
 				if saved.Node != "" {
-					fmt.Fprintf(w, "    %s: %s\n", saved.Node, saved.File)
+					fmt.Fprintf(w, "    %s: %s\n", st.accent(escapeControlCharacters(saved.Node)), escapeControlCharacters(saved.File))
 				} else {
-					fmt.Fprintf(w, "    %s\n", saved.File)
+					fmt.Fprintf(w, "    %s\n", escapeControlCharacters(saved.File))
 				}
 			}
 			if file.FilesResolvedDuringRun {
 				path, _ := json.Marshal(file.Path)
-				fmt.Fprintf(w, "    files resolved during the run, from the path %s\n", path)
+				fmt.Fprintf(w, "    files resolved during the run, from the path %s\n", escapeControlCharacters(string(path)))
 			}
 			if file.SecretReadableByGroup {
 				fmt.Fprintf(w, "    secret_readable_by_group: true\n")
@@ -148,8 +168,40 @@ func explain(w io.Writer, view config.Inspection) error {
 			}
 		}
 	}
-	showHelperNodes(w, view.HelperNodes)
+	showHelperNodes(w, view.HelperNodes, st)
 	return buffer.Flush()
+}
+
+// formatExplainValue formats an argument or reference value for human explain
+// output: plain single-line strings print unquoted, while empty, multi-line,
+// whitespace-padded strings and structured maps/lists stay compact JSON.
+func formatExplainValue(v any) string {
+	var text string
+	if s, ok := v.(string); ok && isPlainExplainString(s) {
+		text = escapeControlCharacters(s)
+	} else {
+		b, _ := json.Marshal(v)
+		text = escapeControlCharacters(string(b))
+	}
+	return truncateExplainText(text, 240)
+}
+
+func isPlainExplainString(s string) bool {
+	if s == "" || strings.TrimSpace(s) != s {
+		return false
+	}
+	return !strings.ContainsAny(s, "\n\r\t")
+}
+
+func truncateExplainText(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	cut := limit - 3
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "..."
 }
 
 // forNode names the node that a rendered view is for; a node selected during

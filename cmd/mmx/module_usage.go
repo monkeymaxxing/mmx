@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -14,6 +15,8 @@ import (
 	"mmx/internal/modules"
 	"mmx/internal/release"
 )
+
+const moduleUsageCallSiteWrapWidth = 72
 
 // moduleUsageCommand shows which modules the project's playbooks use, of which
 // kind, where their files are, and every place that calls them. It is local:
@@ -67,8 +70,17 @@ func moduleUsageCommand(args []string) (int, error) {
 			config.ModuleUsage
 		}{1, usage})
 	}
-	w := bufio.NewWriter(os.Stdout)
-	defer w.Flush()
+	if err := writeModuleUsage(os.Stdout, usage, styleFor(os.Stdout)); err != nil {
+		return 4, err
+	}
+	return 0, nil
+}
+
+func writeModuleUsage(out io.Writer, usage config.ModuleUsage, st style) error {
+	if !st.color {
+		out = terminalSafe(out)
+	}
+	w := bufio.NewWriter(out)
 	groups := []struct {
 		title string
 		kinds []string
@@ -78,45 +90,79 @@ func moduleUsageCommand(args []string) (int, error) {
 		{"The project's own modules", []string{modules.KindProjectStarlark, modules.KindProjectExecutable}},
 	}
 	first := true
+	hasUncheckedExecutable := false
 	for _, group := range groups {
-		table := tabwriter.NewWriter(w, 0, 0, 3, ' ', 0)
-		printed := false
+		var matched []config.UsedModule
 		for _, m := range usage.Modules {
-			if !slices.Contains(group.kinds, m.Kind) {
-				continue
+			if slices.Contains(group.kinds, m.Kind) {
+				matched = append(matched, m)
 			}
-			if !printed {
-				if !first {
-					fmt.Fprintln(table)
-				}
-				fmt.Fprintln(table, group.title)
-				printed, first = true, false
-			}
+		}
+		if len(matched) == 0 {
+			continue
+		}
+		if !first {
+			fmt.Fprintln(w)
+		}
+		first = false
+		fmt.Fprintln(w, st.heading(group.title))
+		table := tabwriter.NewWriter(w, 0, 0, 3, ' ', 0)
+		for _, m := range matched {
 			places := make([]string, len(m.Calls))
 			for i, call := range m.Calls {
-				places[i] = call.Place()
+				places[i] = escapeControlCharacters(call.Place())
 			}
+			wrapped := wrapCommaList(places, moduleUsageCallSiteWrapWidth)
 			switch m.Kind {
 			case modules.KindCore, modules.KindOfficialExtra:
-				fmt.Fprintf(table, "  %s\t%s\n", m.Name, strings.Join(places, ", "))
+				fmt.Fprintf(table, "  %s\t%s\n", escapeControlCharacters(m.Name), wrapped[0])
+				for _, line := range wrapped[1:] {
+					fmt.Fprintf(table, "  \t%s\n", line)
+				}
 			default:
 				kind := "Starlark"
 				if m.Kind == modules.KindProjectExecutable {
-					kind = "executable (" + m.Interpreter + ")"
+					kind = "executable (" + escapeControlCharacters(m.Interpreter) + ")"
+					if !m.DryrunCheckedByMMX {
+						kind += " *"
+						hasUncheckedExecutable = true
+					}
 				}
-				fmt.Fprintf(table, "  %s\t%s   %s\n", m.Name, m.Directory, kind)
-				fmt.Fprintf(table, "  \t%s\n", strings.Join(places, ", "))
-				if !m.DryrunCheckedByMMX {
-					fmt.Fprintln(table, "  \tMMX cannot check the executable module's dryrun.")
-					fmt.Fprintln(table, "  \tMMX cannot see what the executable changes, so the module")
-					fmt.Fprintln(table, "  \titself must keep the dryrun promise.")
+				fmt.Fprintf(table, "  %s\t%s   %s\n", escapeControlCharacters(m.Name), escapeControlCharacters(m.Directory), kind)
+				for _, line := range wrapped {
+					fmt.Fprintf(table, "  \t%s\n", line)
 				}
 			}
 		}
-		table.Flush()
+		if err := table.Flush(); err != nil {
+			return err
+		}
+	}
+	if hasUncheckedExecutable {
+		fmt.Fprintln(w, "\n"+st.dim("* MMX cannot check the executable module's dryrun: MMX cannot see what the executable changes, so the module itself must keep the dryrun promise."))
 	}
 	if len(usage.NotUsed) > 0 {
-		fmt.Fprintf(w, "\nThe project's own modules that no node task calls: %s\n", strings.Join(usage.NotUsed, ", "))
+		fmt.Fprintf(w, "\n%s %s\n", st.heading("The project's own modules that no node task calls:"), escapeControlCharacters(strings.Join(usage.NotUsed, ", ")))
 	}
-	return 0, nil
+	return w.Flush()
+}
+
+// wrapCommaList joins items with ", " and wraps onto continuation lines when
+// adding an item would exceed width, keeping a trailing comma on wrapped lines.
+func wrapCommaList(items []string, width int) []string {
+	if len(items) == 0 {
+		return []string{""}
+	}
+	var lines []string
+	current := items[0]
+	for _, item := range items[1:] {
+		if len(current)+2+len(item) > width {
+			lines = append(lines, current+",")
+			current = item
+		} else {
+			current += ", " + item
+		}
+	}
+	lines = append(lines, current)
+	return lines
 }

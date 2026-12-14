@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"slices"
@@ -13,6 +14,8 @@ import (
 	"mmx/internal/config"
 	"mmx/internal/secrets"
 )
+
+const maxSecretsUsagePlaceWidth = 48
 
 // secretKeyUsage is one secret key in the answer of mmx secrets usage: where
 // its value comes from and every place that uses it.
@@ -118,71 +121,107 @@ func secretsUsage(ctx context.Context, o secretsOptions) (int, error) {
 		}
 		return code, nil
 	}
-	w := bufio.NewWriter(os.Stdout)
-	// One column for the sources and one for what uses a key, each as wide
-	// as its longest entry needs.
-	keyWidth, placeWidth := 0, 0
-	var measure func(uses []config.SecretUse, indent int)
-	measure = func(uses []config.SecretUse, indent int) {
-		for _, use := range uses {
-			placeWidth = max(placeWidth, indent+len(use.Place()))
-			measure(use.UsesInsideTheRole, indent+2)
-		}
+	notDefined := make([]string, len(view.ReferencedButNotDefined))
+	for i, key := range view.ReferencedButNotDefined {
+		notDefined[i] = fmt.Sprintf("%s (%s)", key, usage.Uses[key][0].Place()) //nolint:nilaway // Referenced secret names come from Uses entries created by appending at least one use.
 	}
-	for _, key := range view.Keys {
-		keyWidth = max(keyWidth, len(key.Key))
-		measure(key.Uses, 2)
+	if err := writeSecretsUsage(os.Stdout, view.Keys, notDefined, view.DefinedButNeverReferenced, len(o.arguments) == 0, styleFor(os.Stdout)); err != nil {
+		return 4, err
 	}
-	var show func(uses []config.SecretUse, indent int)
-	show = func(uses []config.SecretUse, indent int) {
-		for _, use := range uses {
-			fmt.Fprintf(w, "%-*s   %s\n", placeWidth, strings.Repeat(" ", indent)+use.Place(), use.UsedBy)
-			show(use.UsesInsideTheRole, indent+2)
-		}
+	return code, nil
+}
+
+func writeSecretsUsage(out io.Writer, keys []secretKeyUsage, notDefined, neverReferenced []string, showSummary bool, st style) error {
+	if !st.color {
+		out = terminalSafe(out)
 	}
-	for i, key := range view.Keys {
+	w := bufio.NewWriter(out)
+	keyWidth := 0
+	for _, key := range keys {
+		keyWidth = max(keyWidth, len(escapeControlCharacters(key.Key)))
+	}
+	for i, key := range keys {
 		if i > 0 {
 			fmt.Fprintln(w)
 		}
-		source := "not defined"
+		keyText := escapeControlCharacters(key.Key)
+		pad := strings.Repeat(" ", max(0, keyWidth-len(keyText)))
+		var source string
 		switch {
 		case key.Source == nil:
+			source = st.failed("not defined")
 		case key.Source.EnvVar != "":
-			source = "environment variable " + key.Source.EnvVar
+			source = st.dim("environment variable " + escapeControlCharacters(key.Source.EnvVar))
 		default:
-			source = "vault " + displayPath(key.Source.Vault)
+			source = st.dim("vault " + escapeControlCharacters(displayPath(key.Source.Vault)))
 		}
-		fmt.Fprintf(w, "%-*s   %s\n", keyWidth, key.Key, source)
+		fmt.Fprintf(w, "%s%s   %s\n", st.bold(keyText), pad, source)
 		if len(key.Uses) == 0 {
-			fmt.Fprintln(w, "  (never referenced)")
+			fmt.Fprintf(w, "  %s\n", st.dim("(never referenced)"))
 		}
 		if key.OnlyReadByFleetStagesLeftOutBeforeTheRun {
-			fmt.Fprintln(w, "  (secret key not needed with the selected inventory: only fleet stages that select no nodes, or whose when is false on every node, read the key)")
+			fmt.Fprintf(w, "  %s\n", st.dim("(secret key not needed with the selected inventory: only fleet stages that select no nodes, or whose when is false on every node, read the key)"))
+		}
+		// Compute call-site alignment per key and cap it so one deeply nested
+		// role path never pushes sibling rows or other keys off-screen.
+		placeWidth := 0
+		var measure func(uses []config.SecretUse, indent int)
+		measure = func(uses []config.SecretUse, indent int) {
+			for _, use := range uses {
+				width := indent + len(escapeControlCharacters(use.Place()))
+				if width <= maxSecretsUsagePlaceWidth {
+					placeWidth = max(placeWidth, width)
+				}
+				measure(use.UsesInsideTheRole, indent+2)
+			}
+		}
+		measure(key.Uses, 2)
+		var show func(uses []config.SecretUse, indent int)
+		show = func(uses []config.SecretUse, indent int) {
+			for _, use := range uses {
+				place := escapeControlCharacters(use.Place())
+				pad := strings.Repeat(" ", max(0, placeWidth-(indent+len(place))))
+				fmt.Fprintf(w, "%s%s%s   %s\n", strings.Repeat(" ", indent), place, pad, escapeControlCharacters(use.UsedBy))
+				show(use.UsesInsideTheRole, indent+2)
+			}
 		}
 		show(key.Uses, 2)
 	}
 	// One key was asked for: its lines are the whole answer.
-	if len(o.arguments) == 0 {
-		notDefined := make([]string, len(view.ReferencedButNotDefined))
-		for i, key := range view.ReferencedButNotDefined {
-			notDefined[i] = fmt.Sprintf("%s (%s)", key, usage.Uses[key][0].Place()) //nolint:nilaway // Referenced secret names come from Uses entries created by appending at least one use.
-		}
-		if len(view.Keys) > 0 {
+	if showSummary {
+		if len(keys) > 0 {
 			fmt.Fprintln(w)
 		}
 		for _, list := range []struct {
-			title string
-			keys  []string
-		}{{"Referenced but not defined:", notDefined}, {"Defined but never referenced:", view.DefinedButNeverReferenced}} {
-			keys := "(none)"
-			if len(list.keys) > 0 {
-				keys = strings.Join(list.keys, ", ")
+			title     string
+			items     []string
+			isMissing bool
+		}{
+			{"Referenced but not defined:", notDefined, true},
+			{"Defined but never referenced:", neverReferenced, false},
+		} {
+			titlePad := strings.Repeat(" ", max(0, 29-len(list.title)))
+			title := st.bold(list.title)
+			switch len(list.items) {
+			case 0:
+				fmt.Fprintf(w, "%s%s %s\n", title, titlePad, st.dim("(none)"))
+			case 1:
+				item := escapeControlCharacters(list.items[0])
+				if list.isMissing {
+					item = st.failed(item)
+				}
+				fmt.Fprintf(w, "%s%s %s\n", title, titlePad, item)
+			default:
+				fmt.Fprintf(w, "%s\n", title)
+				for _, raw := range list.items {
+					item := escapeControlCharacters(raw)
+					if list.isMissing {
+						item = st.failed(item)
+					}
+					fmt.Fprintf(w, "  %s\n", item)
+				}
 			}
-			fmt.Fprintf(w, "%-29s %s\n", list.title, keys)
 		}
 	}
-	if err := w.Flush(); err != nil {
-		return 4, err
-	}
-	return code, nil
+	return w.Flush()
 }

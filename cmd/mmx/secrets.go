@@ -16,18 +16,44 @@ import (
 	"mmx/internal/secrets"
 )
 
-const secretsHelp = `mmx secrets edit | passwd | add-random KEY [NAME ...] | set KEY [NAME ...] | show KEY [NAME ...] | pipe-to KEY [NAME ...] -- COMMAND [ARGUMENT ...] | list-keys | diff-keys | usage [KEY] | write-passphrase-file
-
-Options: --inventory NAME  --vault PATH (not for usage)  --vault-password-file PATH
-Passphrase change: --new-vault-password-file PATH
-Length of the value that add-random generates: --length N (default 32)
-Value for set: standard input, such as some_command | mmx secrets set KEY
-A name inside a key: one word for each level, such as mmx secrets set mmwatchdog_secret_files smtp-password
-A key the vault already has: set and add-random change its value only with --replace
-show prints one value, only to a terminal; clear the terminal afterwards
-pipe-to writes one value to COMMAND's standard input; never use a COMMAND that prints its input, such as cat
-write-passphrase-file asks for the vault passphrase and writes it to ~/.config/mmx/, for your coding agent's MMX_VAULT_PASSWORD_FILE; run it yourself in your own terminal
-Automation: --non-interactive  --json`
+func writeSecretsHelp(w io.Writer, st style) {
+	fmt.Fprintln(w, "Usage: mmx secrets <command> [options]")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, st.heading("Commands"))
+	for _, row := range [][2]string{
+		{"edit", "Open the vault in your editor"},
+		{"passwd", "Change the vault passphrase"},
+		{"add-random KEY [NAME ...]", "Generate a random secret (--length N, default 32; --replace)"},
+		{"set KEY [NAME ...]", "Set a secret from stdin or a hidden prompt (--replace)"},
+		{"show KEY [NAME ...]", "Print one secret value (terminal only; clear afterwards)"},
+		{"pipe-to KEY [NAME ...] -- CMD [...]", "Write one secret value to CMD's stdin (never use a command that prints it)"},
+		{"list-keys", "List secret key names in the vault"},
+		{"diff-keys", "Compare vault key names against the last Git commit"},
+		{"usage [KEY]", "Show where secret keys are defined and referenced"},
+		{"write-passphrase-file", "Write the vault passphrase to ~/.config/mmx/ (terminal only)"},
+	} {
+		fmt.Fprintf(w, "  %-37s %s\n", row[0], row[1])
+	}
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, st.heading("Options"))
+	for _, row := range [][2]string{
+		{"--inventory NAME", "Inventory whose vault setting applies"},
+		{"--vault PATH", "Encrypted vault file (not for usage)"},
+		{"--vault-password-file PATH", "File on the controller machine containing the vault passphrase"},
+		{"--new-vault-password-file PATH", "File containing the new passphrase (for passwd)"},
+		{"--length N", "Length of the value that add-random generates (default 32)"},
+		{"--replace", "Replace a key the vault already has (for set and add-random)"},
+		{"--non-interactive", "Do not prompt"},
+		{"--json", "Structured output; do not prompt"},
+	} {
+		fmt.Fprintf(w, "  %-32s %s\n", row[0], row[1])
+	}
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, st.heading("Notes"))
+	fmt.Fprintln(w, "  Nested names: pass one word per level, e.g. mmx secrets set mmwatchdog_secret_files smtp-password")
+	fmt.Fprintln(w, "  Stdin for set: some_command | mmx secrets set KEY")
+	fmt.Fprintln(w, "  write-passphrase-file is for your coding agent's MMX_VAULT_PASSWORD_FILE; run it yourself in your own terminal")
+}
 
 // secretsOptions are the options and arguments of one mmx secrets command.
 type secretsOptions struct {
@@ -51,8 +77,8 @@ type secretsOptions struct {
 }
 
 func secretCommand(ctx context.Context, args []string) (int, error) {
-	if len(args) == 0 || args[0] == "--help" || args[0] == "help" {
-		fmt.Println(secretsHelp)
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
+		writeSecretsHelp(os.Stdout, styleFor(os.Stdout))
 		return 0, nil
 	}
 	o := secretsOptions{action: args[0]}

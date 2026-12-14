@@ -36,6 +36,6 @@ func secretsShow(ctx context.Context, o secretsOptions) (int, error) {
 		value += "\n"
 	}
 	fmt.Print(value)
-	fmt.Println("Clear your terminal afterwards with `clear`.")
+	fmt.Fprintln(os.Stderr, styleFor(os.Stderr).dim("Clear your terminal afterwards with `clear`."))
 	return 0, nil
 }

@@ -95,7 +95,7 @@ def restart_now(remote, command, run, result, mark, workspace):
         {'id': 'fixed', 'systemd_service': {'name': UNIT, 'state': 'running', 'restart_now': True, 'run_only_once_marker_file': MARKER}}]}]}, indent=2) + '\n')
     before = invocation()
     checked = command('check-one-time-playbooks', expected=2)
-    assert checked.stdout == f'Inventory: example (inventories/example.yml)\n\n{name}\n  still needed on 1 server: app\n', checked.stdout
+    assert checked.stdout == f'Inventory: example (inventories/example.yml)\n\n{name}\n  • still needed on 1 server: app\n', checked.stdout
     preview = result(run('dryrun', name))
     assert preview['change'] == 'would_change' and preview['reason'] == f'would restart {UNIT} once: the marker file {MARKER} does not exist', preview
     assert invocation() == before and remote(f'test -e {MARKER} && echo yes || true') == ''
@@ -105,7 +105,7 @@ def restart_now(remote, command, run, result, mark, workspace):
     assert after != before and remote(f'systemctl is-active {UNIT}') == 'active', (before, after)
     assert remote(f'cat {MARKER}').startswith(f'The restart of {UNIT} succeeded at '), remote(f'cat {MARKER}')
     checked = command('check-one-time-playbooks', expected=0)
-    assert checked.stdout == f'Inventory: example (inventories/example.yml)\n\n{name}\n  done on the 1 server\n', checked.stdout
+    assert checked.stdout == f'Inventory: example (inventories/example.yml)\n\n{name}\n  ✓ done on the 1 server\n', checked.stdout
     again = result(run('run', name))
     assert again['change'] == 'unchanged' and invocation() == after, again
     mark('a one-time playbook with restart_now is still needed before its run; the dryrun leaves the unit as it is; the run restarts the '

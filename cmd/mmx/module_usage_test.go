@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"mmx/internal/config"
+	"mmx/internal/modules"
 )
 
 func TestModuleUsageShowsKindsFilesAndCalls(t *testing.T) {
@@ -64,6 +67,63 @@ func TestModuleUsageShowsKindsFilesAndCalls(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(out), &usage) != nil || len(usage.Modules) != 1 || usage.Modules[0].Kind != "project_executable" ||
 		usage.Modules[0].DryrunCheckedByMMX || usage.Modules[0].Calls[0].File != "roles/backup/main.yml" {
 		t.Fatal(out, err)
+	}
+}
+
+func TestWriteModuleUsageWrapsLongCallListsAndDeduplicatesCaveat(t *testing.T) {
+	t.Parallel()
+	usage := config.ModuleUsage{
+		Modules: []config.UsedModule{
+			{
+				Name: "file",
+				Kind: modules.KindCore,
+				Calls: []config.Location{
+					{File: "playbooks/deploy.yml", Line: 5},
+					{File: "roles/backup/main.yml", Line: 12},
+					{File: "roles/database/main.yml", Line: 24},
+					{File: "roles/web_server/main.yml", Line: 38},
+					{File: "roles/worker_pool/main.yml", Line: 49},
+				},
+			},
+			{
+				Name:        "exec_one",
+				Kind:        modules.KindProjectExecutable,
+				Directory:   "external_modules/exec_one/",
+				Interpreter: "Python",
+				Calls:       []config.Location{{File: "playbooks/a.yml", Line: 1}},
+			},
+			{
+				Name:        "exec_two",
+				Kind:        modules.KindProjectExecutable,
+				Directory:   "external_modules/exec_two/",
+				Interpreter: "Bash",
+				Calls:       []config.Location{{File: "playbooks/b.yml", Line: 2}},
+			},
+		},
+	}
+	var plain strings.Builder
+	if err := writeModuleUsage(&plain, usage, style{}); err != nil {
+		t.Fatal(err)
+	}
+	text := plain.String()
+	// Long call-site list wraps onto indented continuation lines.
+	if !strings.Contains(text, "  file   playbooks/deploy.yml:5, roles/backup/main.yml:12,\n         roles/database/main.yml:24, roles/web_server/main.yml:38,\n         roles/worker_pool/main.yml:49\n") {
+		t.Fatalf("unexpected wrapped call list:\n%s", text)
+	}
+	// Two unchecked executable modules share a single footnote instead of repeating 3-line caveats.
+	if count := strings.Count(text, "MMX cannot check the executable module's dryrun"); count != 1 {
+		t.Fatalf("expected 1 footnote, got %d in\n%s", count, text)
+	}
+	if !strings.Contains(text, "executable (Python) *") || !strings.Contains(text, "executable (Bash) *") {
+		t.Fatalf("missing footnote markers in\n%s", text)
+	}
+
+	var colored strings.Builder
+	if err := writeModuleUsage(&colored, usage, style{color: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(colored.String(), "\x1b[1mCore modules (built into MMX)\x1b[0m\n") || !strings.Contains(colored.String(), "\x1b[1mThe project's own modules\x1b[0m\n") {
+		t.Fatalf("missing bold TTY headings in\n%q", colored.String())
 	}
 }
 

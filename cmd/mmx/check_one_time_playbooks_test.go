@@ -145,11 +145,13 @@ func TestCheckOneTimePlaybooksReportsEachNodesStateInThreeOutputForms(t *testing
 	// order done, still needed, not known.
 	want := "Inventory: example (inventories/example.yml)\n\n" +
 		removeOldRubyManager + "\n" +
-		"  done on 2 of 4 servers\n" +
-		"  still needed on 1 server: app02\n" +
-		"  not known on 1 server: app03 (" + serverIsDownReason("app03") + ")\n" +
+		"  ✓ done on 2 of 4 servers\n" +
+		"  • still needed on 1 server: app02\n" +
+		"  ✗ not known on 1 server:\n" +
+		"    app03: " + serverIsDownReason("app03") + "\n" +
+		"\n" +
 		stopOldMetricsAgent + "\n" +
-		"  done on all 2 servers\n"
+		"  ✓ done on all 2 servers\n"
 	if out != want {
 		t.Fatalf("got\n%s\nwant\n%s", out, want)
 	}
@@ -180,12 +182,14 @@ func TestCheckOneTimePlaybooksReportsEachNodesStateInThreeOutputForms(t *testing
 	first, second := controller.ShortID(standIn.dryruns[0].ID), controller.ShortID(standIn.dryruns[1].ID)
 	want = "Inventory: example (inventories/example.yml)\n\n" +
 		removeOldRubyManager + "\n" +
-		"  done on 2 of 4 servers: app01, app04\n" +
-		"  still needed on 1 server: app02\n" +
-		"  not known on 1 server: app03 (" + serverIsDownReason("app03") + ")\n" +
+		"  ✓ done on 2 of 4 servers: app01, app04\n" +
+		"  • still needed on 1 server: app02\n" +
+		"  ✗ not known on 1 server:\n" +
+		"    app03: " + serverIsDownReason("app03") + "\n" +
 		"  inspected by dryrun " + first + "; mmx results " + first + " --diff shows what a server still needs\n" +
+		"\n" +
 		stopOldMetricsAgent + "\n" +
-		"  done on all 2 servers: app01, app02\n" +
+		"  ✓ done on all 2 servers: app01, app02\n" +
 		"  inspected by dryrun " + second + "; mmx results " + second + " --diff shows what a server still needs\n"
 	if out != want {
 		t.Fatalf("got\n%s\nwant\n%s", out, want)
@@ -195,11 +199,12 @@ func TestCheckOneTimePlaybooksReportsEachNodesStateInThreeOutputForms(t *testing
 	out, code, err = captureCommand(t, "check-one-time-playbooks", "--output=summary")
 	want = "Inventory: example (inventories/example.yml)\n\n" +
 		removeOldRubyManager + "\n" +
-		"  done on 2 of 4 servers\n" +
-		"  still needed on 1 server\n" +
-		"  not known on 1 server\n" +
+		"  ✓ done on 2 of 4 servers\n" +
+		"  • still needed on 1 server\n" +
+		"  ✗ not known on 1 server\n" +
+		"\n" +
 		stopOldMetricsAgent + "\n" +
-		"  done on all 2 servers\n"
+		"  ✓ done on all 2 servers\n"
 	if code != 3 || err != nil || out != want {
 		t.Fatalf("%d %v, got\n%s\nwant\n%s", code, err, out, want)
 	}
@@ -443,8 +448,8 @@ func TestAPlaybookWhoseDryrunDidNotInspectEveryNodeCountsAsNotKnown(t *testing.T
 				t.Fatal("the playbook does not count as not known")
 			}
 			var out strings.Builder
-			showCheckedOneTimePlaybook(&out, checked, "summary")
-			if !strings.HasSuffix(out.String(), "\n  "+tc.want+"\n") {
+			showCheckedOneTimePlaybook(&out, checked, "summary", style{})
+			if !strings.HasSuffix(out.String(), "\n  ✗ "+tc.want+"\n") {
 				t.Fatal(out.String())
 			}
 		})
@@ -458,7 +463,7 @@ func TestAPlaybookWhoseDryrunDidNotInspectEveryNodeCountsAsNotKnown(t *testing.T
 func TestCheckOneTimePlaybooksNeverLosesNodesThatTheDryrunCouldNotFindOut(t *testing.T) {
 	oneTimeProject(t)
 	header := "Inventory: example (inventories/example.yml)\n\n" + removeOldRubyManager + "\n"
-	older := stopOldMetricsAgent + "\n  done on all 2 servers\n"
+	older := "\n" + stopOldMetricsAgent + "\n  ✓ done on all 2 servers\n"
 
 	// The node job of app02 proposes a change and then fails. The fleet
 	// stage after it selects its nodes from an output of the first, so the
@@ -472,7 +477,7 @@ func TestCheckOneTimePlaybooksNeverLosesNodesThatTheDryrunCouldNotFindOut(t *tes
 		}
 	}
 	out, code, err := captureCommand(t, "check-one-time-playbooks")
-	if want := header + "  done on 3 of 4 servers\n  still needed on 1 server: app02\n  " + notSelected + "\n" + older; code != 3 || err != nil || out != want {
+	if want := header + "  ✓ done on 3 of 4 servers\n  • still needed on 1 server: app02\n  ✗ " + notSelected + "\n" + older; code != 3 || err != nil || out != want {
 		t.Fatalf("%d %v, got\n%s\nwant\n%s", code, err, out, want)
 	}
 	out, code, err = captureCommand(t, "check-one-time-playbooks", "--json")
@@ -481,7 +486,7 @@ func TestCheckOneTimePlaybooksNeverLosesNodesThatTheDryrunCouldNotFindOut(t *tes
 		t.Fatal(code, err, out)
 	}
 	_, code, err = captureCommand(t, "complete-one-time-playbook", removeOldRubyManager)
-	if want := "one-time playbook " + removeOldRubyManager + " is not completed and stays in one_time_playbooks/: 1 node still needs the one-time playbook, and " + notSelected + "; run the one-time playbook with mmx run " + removeOldRubyManager + "; mmx results "; code != 3 || err == nil || !strings.HasPrefix(err.Error(), want) {
+	if want := "one-time playbook " + removeOldRubyManager + " is not completed and stays in one_time_playbooks/: 1 node still needs the one-time playbook, and " + notSelected + "\n  Run the playbook:   mmx run " + removeOldRubyManager + "\n  Inspect the check:  mmx results "; code != 3 || err == nil || !strings.HasPrefix(err.Error(), want) {
 		t.Fatal(code, err)
 	}
 
@@ -505,7 +510,7 @@ func TestCheckOneTimePlaybooksNeverLosesNodesThatTheDryrunCouldNotFindOut(t *tes
 		r.Selections = map[string]*controller.Selection{"rollout": rollout}
 	}
 	out, code, err = captureCommand(t, "check-one-time-playbooks")
-	if want := header + "  not known on 1 server: app01 (" + serverIsDownReason("app01") + ")\n  " + neverStarted + "\n" + older; code != 3 || err != nil || out != want {
+	if want := header + "  ✗ not known on 1 server:\n    app01: " + serverIsDownReason("app01") + "\n  ✗ " + neverStarted + "\n" + older; code != 3 || err != nil || out != want {
 		t.Fatalf("%d %v, got\n%s\nwant\n%s", code, err, out, want)
 	}
 	if _, code, err = captureCommand(t, "complete-one-time-playbook", removeOldRubyManager); code != 3 || err == nil || !strings.Contains(err.Error(), "the state of 1 server is not known, and "+neverStarted) {
@@ -564,9 +569,10 @@ func TestCheckOneTimePlaybooksWithASecondInventory(t *testing.T) {
 	out, code, err := captureCommand(t, "check-one-time-playbooks", "--inventory", "staging")
 	want := "Inventory: staging (inventories/staging.yml)\n\n" +
 		removeOldRubyManager + "\n" +
-		"  done on the 1 server\n" +
+		"  ✓ done on the 1 server\n" +
+		"\n" +
 		stopOldMetricsAgent + "\n" +
-		"  inspected nothing: MMX cannot load the playbook with inventory staging: fleet stage stop_old_metrics_agent: one_time_playbooks/" + stopOldMetricsAgent + ".yml:1:52 (fleet_stages[0].nodes): no node or inventory group named \"metrics\"; a one-time playbook that no node needs any more goes to one_time_playbooks/completed/\n"
+		"  ✗ inspected nothing: MMX cannot load the playbook with inventory staging: fleet stage stop_old_metrics_agent: one_time_playbooks/" + stopOldMetricsAgent + ".yml:1:52 (fleet_stages[0].nodes): no node or inventory group named \"metrics\"; a one-time playbook that no node needs any more goes to one_time_playbooks/completed/\n"
 	if code != 3 || err != nil || out != want {
 		t.Fatalf("%d %v, got\n%s\nwant\n%s", code, err, out, want)
 	}
@@ -583,7 +589,7 @@ func TestCheckOneTimePlaybooksWithASecondInventory(t *testing.T) {
 		t.Fatal(out)
 	}
 	// The default inventory still answers for its own nodes.
-	if out, code, err = captureCommand(t, "check-one-time-playbooks", "--output", "summary"); code != 0 || err != nil || !strings.Contains(out, "Inventory: example (inventories/example.yml)\n\n"+removeOldRubyManager+"\n  done on all 4 servers\n") {
+	if out, code, err = captureCommand(t, "check-one-time-playbooks", "--output", "summary"); code != 0 || err != nil || !strings.Contains(out, "Inventory: example (inventories/example.yml)\n\n"+removeOldRubyManager+"\n  ✓ done on all 4 servers\n") {
 		t.Fatal(code, err, out)
 	}
 }
@@ -735,6 +741,89 @@ func TestHelpNamesTheOneTimePlaybookCommands(t *testing.T) {
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in\n%s", want, out)
+		}
+	}
+}
+
+func TestOneTimePlaybookProgressTTYAndNonTTY(t *testing.T) {
+	t.Parallel()
+	r := &controller.Run{
+		Status: "running",
+		Entries: []controller.Entry{
+			{FleetStage: "remove_old_ruby_manager", Node: "app01", Response: protocol.Response{Status: "running"}},
+		},
+	}
+
+	// Non-TTY stays completely quiet for ordinary progress, and still reports Ctrl-C stop notices.
+	var nonTTY strings.Builder
+	progress, clear := oneTimePlaybookProgress(&nonTTY, removeOldRubyManager, false, false, style{})
+	progress(r)
+	clear()
+	if nonTTY.Len() != 0 {
+		t.Fatalf("non-TTY wrote unexpected progress: %q", nonTTY.String())
+	}
+	stopped := *r
+	stopped.StopRequested = true
+	progress(&stopped)
+	if !strings.Contains(nonTTY.String(), "Stop requested. No new work will start.") {
+		t.Fatalf("non-TTY missed stop notice: %q", nonTTY.String())
+	}
+
+	// TTY draws an in-place spinner line and clears it when the playbook finishes.
+	var tty strings.Builder
+	progress, clear = oneTimePlaybookProgress(&tty, removeOldRubyManager, false, true, style{color: true})
+	progress(r)
+	if got := tty.String(); !strings.Contains(got, "\r\033[2K") || !strings.Contains(got, "Inspecting "+removeOldRubyManager) || strings.Contains(got, "\n") {
+		t.Fatalf("TTY spinner output = %q", got)
+	}
+	clear()
+	if !strings.HasSuffix(tty.String(), "\r\033[2K") {
+		t.Fatalf("clear did not erase transient spinner line: %q", tty.String())
+	}
+	// Stopping on TTY clears the transient spinner before printing the notice.
+	tty.Reset()
+	progress, _ = oneTimePlaybookProgress(&tty, removeOldRubyManager, false, true, style{})
+	progress(r)
+	progress(&stopped)
+	if !strings.Contains(tty.String(), "\r\033[2KStop requested. No new work will start.") {
+		t.Fatalf("TTY stop notice did not clear spinner: %q", tty.String())
+	}
+
+	// JSON mode suppresses spinner output even on a TTY.
+	var jsonBuf strings.Builder
+	progress, clear = oneTimePlaybookProgress(&jsonBuf, removeOldRubyManager, true, true, style{color: true})
+	progress(r)
+	clear()
+	if jsonBuf.Len() != 0 {
+		t.Fatalf("JSON mode wrote progress: %q", jsonBuf.String())
+	}
+}
+
+func TestShowCheckedOneTimePlaybookTTYStylingAndEscaping(t *testing.T) {
+	t.Parallel()
+	checked := checkedOneTimePlaybook{
+		Name:        removeOldRubyManager,
+		RunID:       "20261005T142233.104233000-7f3a9c1e4b2d6a08",
+		Done:        []nodeState{{Node: "app01", Reason: "no node task would change the node"}},
+		StillNeeded: []nodeState{{Node: "app02", Reason: "would change"}},
+		NotKnown: []nodeState{
+			{Node: "app03", Reason: "MMX could not connect: \x1b[31mspoof"},
+			{Node: "app04", Reason: "fleet stage first: connection lost"},
+		},
+	}
+	var out strings.Builder
+	showCheckedOneTimePlaybook(&out, checked, "auto", style{color: true})
+	got := out.String()
+	for _, want := range []string{
+		"\x1b[1m" + removeOldRubyManager + "\x1b[0m\n",
+		"\x1b[32m✓ done on 1 of 4 servers\x1b[0m",
+		"\x1b[33m• still needed on 1 server\x1b[0m: app02",
+		"\x1b[1;31m✗ not known on 2 servers:\x1b[0m\n",
+		"    \x1b[1mapp03\x1b[0m: MMX could not connect: \\x1b[31mspoof\n",
+		"    \x1b[1mapp04\x1b[0m: fleet stage first: connection lost\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in\n%q", want, got)
 		}
 	}
 }

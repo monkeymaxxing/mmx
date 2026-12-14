@@ -69,12 +69,13 @@ func describeCommand(args []string) (int, error) {
 	if err := config.CheckOfficialExtraModulesVersion(config.OfficialExtraModulesDirectory()); err != nil {
 		return 4, err
 	}
+	st := styleFor(os.Stdout)
 	if name == "" {
-		return listModules(project, *asJSON)
+		return listModules(project, *asJSON, st)
 	}
 	if _, core := modules.LookUpCoreModule(name); !core {
 		if _, err := config.Describe(name); err != nil {
-			return describeNonCoreModule(project, name, *asJSON, *referenceOnly)
+			return describeNonCoreModule(project, name, *asJSON, *referenceOnly, st)
 		}
 	}
 	d, err := config.Describe(name)
@@ -95,12 +96,12 @@ func describeCommand(args []string) (int, error) {
 		}{1, describedKind(d.Name), d, page})
 	}
 	if *referenceOnly {
-		return printText(coreModuleReference(d), false)
+		return printText(coreModuleReference(d, st), false)
 	}
 	if page != "" {
 		return printText(page, true)
 	}
-	text := coreModuleReference(d)
+	text := coreModuleReference(d, st)
 	if section, form := nodeTaskFormSections[d.Name]; form {
 		text += "\nThe configuration specification explains " + d.Name + " in its section " + section + ".\n"
 	}
@@ -119,7 +120,7 @@ func describedKind(name string) string {
 // listModules prints every module, one line each: the core modules by
 // topic, the official extra modules, the project's own modules, and the node
 // task forms that are not modules.
-func listModules(project string, asJSON bool) (int, error) {
+func listModules(project string, asJSON bool, st style) (int, error) {
 	entries, err := config.Descriptions()
 	if err != nil {
 		return 4, err
@@ -147,9 +148,12 @@ func listModules(project string, asJSON bool) (int, error) {
 		}
 		return encode(view)
 	}
+	return printText(formatModuleList(entries, others, st), false)
+}
+
+func formatModuleList(entries []modules.Description, others []config.NonCoreModule, st style) string {
 	var text strings.Builder
-	table := tabwriter.NewWriter(&text, 0, 0, 3, ' ', 0)
-	fmt.Fprintln(table, "Core modules (built into MMX), by topic")
+	fmt.Fprintln(&text, st.heading("Core modules (built into MMX), by topic"))
 	var forms []modules.Description
 	for _, d := range entries {
 		if _, core := modules.LookUpCoreModule(d.Name); !core {
@@ -157,41 +161,48 @@ func listModules(project string, asJSON bool) (int, error) {
 		}
 	}
 	for _, topic := range modules.CoreModuleTopics {
-		fmt.Fprintf(table, "\n%s\n", topic)
+		fmt.Fprintf(&text, "\n%s\n", st.heading(topic))
+		table := tabwriter.NewWriter(&text, 0, 0, 3, ' ', 0)
 		for _, d := range entries {
 			if _, core := modules.LookUpCoreModule(d.Name); core && d.Topic == topic {
 				fmt.Fprintf(table, "  %s\t%s\n", d.Name, d.Summary)
 			}
 		}
+		table.Flush()
 	}
 	for _, group := range []struct{ title, kind string }{
 		{"Official extra modules (Starlark, shipped with MMX " + release.Version + ")", modules.KindOfficialExtra},
 		{"The project's own modules", ""},
 	} {
-		printed := false
+		var matched []config.NonCoreModule
 		for _, d := range others {
-			if (group.kind == "") == (d.Kind == modules.KindOfficialExtra) {
-				continue
+			if (group.kind == "") != (d.Kind == modules.KindOfficialExtra) {
+				matched = append(matched, d)
 			}
-			if !printed {
-				fmt.Fprintf(table, "\n%s\n", group.title)
-				printed = true
-			}
+		}
+		if len(matched) == 0 {
+			continue
+		}
+		fmt.Fprintf(&text, "\n%s\n", st.heading(group.title))
+		table := tabwriter.NewWriter(&text, 0, 0, 3, ' ', 0)
+		for _, d := range matched {
 			fmt.Fprintf(table, "  %s\t%s\n", d.Name, d.Summary)
 		}
+		table.Flush()
 	}
-	fmt.Fprintln(table, "\nNode task forms that are not modules, and the settings every node task accepts")
+	fmt.Fprintf(&text, "\n%s\n", st.heading("Node task forms that are not modules, and the settings every node task accepts"))
+	table := tabwriter.NewWriter(&text, 0, 0, 3, ' ', 0)
 	for _, d := range forms {
 		fmt.Fprintf(table, "  %s\t%s\n", d.Name, d.Summary)
 	}
 	table.Flush()
-	text.WriteString("\nmmx describe-module NAME prints the whole page of one module: what it manages, its inputs, outputs, and examples, how it works, its errors, and why it works this way. Add --reference-only for only its kind, inputs, example, results, dryrun, and retry rule.\n")
-	return printText(text.String(), false)
+	fmt.Fprintf(&text, "\n%s\n", st.dim("mmx describe-module NAME prints the whole page of one module: what it manages, its inputs, outputs, and examples, how it works, its errors, and why it works this way. Add --reference-only for only its kind, inputs, example, results, dryrun, and retry rule."))
+	return text.String()
 }
 
 // describeNonCoreModule prints an official extra module's page, or a module
 // of the project's own: its reference, then its README.md when it has one.
-func describeNonCoreModule(project, name string, asJSON, referenceOnly bool) (int, error) {
+func describeNonCoreModule(project, name string, asJSON, referenceOnly bool, st style) (int, error) {
 	d, err := config.DescribeNonCoreModule(project, name)
 	if err != nil {
 		return 4, err
@@ -216,12 +227,12 @@ func describeNonCoreModule(project, name string, asJSON, referenceOnly bool) (in
 		}{1, d, page})
 	}
 	if referenceOnly {
-		return printText(nonCoreModuleReference(d), false)
+		return printText(nonCoreModuleReference(d, st), false)
 	}
 	if d.Kind == modules.KindOfficialExtra && page != "" {
 		return printText(page, true)
 	}
-	text := nonCoreModuleReference(d)
+	text := nonCoreModuleReference(d, st)
 	if page != "" {
 		text += "\n" + page
 	}
@@ -255,13 +266,13 @@ func printText(text string, isPage bool) (int, error) {
 
 // coreModuleReference is the reference of a core module or a node task
 // form: its kind, summary, fields, example, results, dryrun, and retry rule.
-func coreModuleReference(d modules.Description) string {
+func coreModuleReference(d modules.Description, st style) string {
 	var text strings.Builder
 	kind := "core module, built into MMX"
 	if _, core := modules.LookUpCoreModule(d.Name); !core {
 		kind = "node task form"
 	}
-	fmt.Fprintf(&text, "%s: %s\n%s\n\nFields\n", d.Name, kind, d.Summary)
+	fmt.Fprintf(&text, "%s: %s\n%s\n\n%s\n", st.heading(d.Name), kind, d.Summary, st.heading("Fields"))
 	table := tabwriter.NewWriter(&text, 0, 0, 3, ' ', 0)
 	for _, f := range d.Fields {
 		kind := f.Type
@@ -281,19 +292,19 @@ func coreModuleReference(d modules.Description) string {
 	}
 	table.Flush()
 	example := "  " + strings.ReplaceAll(strings.TrimSuffix(d.Example, "\n"), "\n", "\n  ")
-	fmt.Fprintf(&text, "\nExample\n%s\n\nResult: %s\nDryrun: %s\nRetry: %s\n", example, strings.Join(d.Results, ", "), d.Dryrun, d.Retry)
+	fmt.Fprintf(&text, "\n%s\n%s\n\n%s %s\n%s %s\n%s %s\n", st.heading("Example"), example, st.bold("Result:"), strings.Join(d.Results, ", "), st.bold("Dryrun:"), d.Dryrun, st.bold("Retry:"), d.Retry)
 	return text.String()
 }
 
 // nonCoreModuleReference is the reference of a module that is not core.
-func nonCoreModuleReference(d config.NonCoreModule) string {
+func nonCoreModuleReference(d config.NonCoreModule, st style) string {
 	var text strings.Builder
 	kinds := map[string]string{
 		modules.KindOfficialExtra:     "official extra module, shipped with MMX " + release.Version + ", in " + d.Directory + "/",
 		modules.KindProjectStarlark:   "the project's own module, Starlark, in " + d.Directory + "/",
 		modules.KindProjectExecutable: "the project's own module, executable, in " + d.Directory + "/",
 	}
-	fmt.Fprintf(&text, "%s: %s\n%s\n\nInputs\n", d.Name, kinds[d.Kind], d.Summary)
+	fmt.Fprintf(&text, "%s: %s\n%s\n\n%s\n", st.heading(d.Name), kinds[d.Kind], d.Summary, st.heading("Inputs"))
 	table := tabwriter.NewWriter(&text, 0, 0, 3, ' ', 0)
 	if len(d.Inputs) == 0 {
 		fmt.Fprintln(table, "  none")
@@ -317,7 +328,7 @@ func nonCoreModuleReference(d config.NonCoreModule) string {
 		fmt.Fprintf(table, "  %s\t%s\t%s; %s\n", in.Name, kind, note, in.Description)
 	}
 	table.Flush()
-	text.WriteString("\nOutputs\n")
+	fmt.Fprintf(&text, "\n%s\n", st.heading("Outputs"))
 	table = tabwriter.NewWriter(&text, 0, 0, 3, ' ', 0)
 	if len(d.Outputs) == 0 {
 		fmt.Fprintln(table, "  none")
@@ -327,12 +338,12 @@ func nonCoreModuleReference(d config.NonCoreModule) string {
 	}
 	table.Flush()
 	for _, example := range d.Examples {
-		fmt.Fprintf(&text, "\nExample: %s\n  %s\n", example.Description, strings.ReplaceAll(strings.TrimSuffix(example.Config, "\n"), "\n", "\n  "))
+		fmt.Fprintf(&text, "\n%s %s\n  %s\n", st.heading("Example:"), example.Description, strings.ReplaceAll(strings.TrimSuffix(example.Config, "\n"), "\n", "\n  "))
 	}
 	dryrun := "MMX runs the Starlark script during a dryrun; functions that would change the node report the proposed changes without applying changes"
 	if d.Kind == modules.KindProjectExecutable {
 		dryrun = "MMX runs the executable in check mode. MMX cannot see what an executable changes, so the module must keep its own dryrun promise"
 	}
-	fmt.Fprintf(&text, "\nDryrun: %s\nRetry: bounded automatic retries by default; retry: false turns them off\n", dryrun)
+	fmt.Fprintf(&text, "\n%s %s\n%s bounded automatic retries by default; retry: false turns them off\n", st.bold("Dryrun:"), dryrun, st.bold("Retry:"))
 	return text.String()
 }

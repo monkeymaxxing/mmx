@@ -377,13 +377,13 @@ func run(ctx context.Context, args []string) (code int, err error) {
 					config.Inspection
 				}{2, inspection})
 			}
-			if err := explain(terminalSafe(os.Stdout), inspection); err != nil {
+			if err := explain(os.Stdout, inspection, display.outStyle); err != nil {
 				return 4, err
 			}
 			return 0, nil
 		}
 		if command == "nodes" {
-			return showNodes(os.Stdout, newNodesView(p.PlaybookName, inv, inspection), display.mode, *asJSON)
+			return showNodes(os.Stdout, newNodesView(p.PlaybookName, inv, inspection), display.mode, *asJSON, display.outStyle)
 		}
 		// A limit reaches a for_each_node iteration's helper nodes only after
 		// they were shown.
