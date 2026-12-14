@@ -110,13 +110,16 @@ its own work, and the other nodes go on.
    mmx run set_up_web_servers --limit web01
    ```
 
-   **Check:** the header line says `Limit: web01   Selected: 1 node`, the
+   **Check:** the header line says `Limit: web01`, the
    home page says `updated`, and the run ends with `Run ...: succeeded`:
 
    ```text
-   set_up_nginx / web01 / write_home_page: succeeded, changed
-   set_up_nginx / web01 / write_home_page: updated "/srv/shop/public/index.html"
-     14 bytes, permissions_mode 0644, uid 0, gid 0 -> 54 bytes, permissions_mode 0644, uid 0, gid 0
+   CHANGED
+
+     set_up_nginx  [web01]
+       • write_home_page
+           updated "/srv/shop/public/index.html"
+             14 bytes, permissions_mode 0644, uid 0, gid 0 -> 54 bytes, permissions_mode 0644, uid 0, gid 0
    ```
 
    Then look at the server, such as with
@@ -131,8 +134,8 @@ its own work, and the other nodes go on.
    ```
 
    MMX changes `web01`, then `web02`, then `web03`, then `web04`, each after
-   the one before has finished. `web01` already has the change and says
-   `unchanged`. MMX starts the selected nodes in the order of their names,
+   the one before has finished. `web01` already has the change and counts
+   every node task as `unchanged`. MMX starts the selected nodes in the order of their names,
    sorted alphabetically. To put one node first, run it alone with
    `--limit` before the full run, as step 2 does with `web01`.
 
@@ -142,15 +145,22 @@ its own work, and the other nodes go on.
    started:
 
    ```text
-   set_up_nginx / web01: succeeded
-   set_up_nginx / web02: succeeded
-   set_up_nginx / web03: failed
-     shop_site: shop_site/activate/reload_nginx: unit nginx.service is masked, so it cannot be started or enabled; write masked: false on this task to unmask it
-   set_up_nginx / web04: stopped
-     not started: on_node_failure stop_run after set_up_nginx failed on web03
-   ...
-   Run e29a9ac2: failed
-   2 finished · 1 failed · 1 not started
+   FAILED
+
+     set_up_nginx  [web04]: stopped
+       not started: on_node_failure stop_run after set_up_nginx failed on web03
+
+     set_up_nginx  [web03]
+       ✗ shop_site/activate/reload_nginx  (failed) — unit nginx.service is masked, so it cannot be started or enabled; write masked: false on this task to unmask it
+
+   RECAP
+
+     web01   succeeded   6 unchanged   0 failed
+     web02   succeeded   1 changed   5 unchanged   0 failed
+     web03   failed      1 changed   1 failed
+     web04   stopped     1 not finished (fleet stage set_up_nginx)   0 failed
+
+   Run e29a9ac2: failed (nodes: 2 finished · 1 failed · 1 not started)
    Saved: /home/you/shop/.mmx/runs/20261115T041808.420271560-e29a9ac2f77814d9
    Inspect:                mmx results e29a9ac2
    Resume unfinished work: mmx resume e29a9ac2
@@ -544,24 +554,30 @@ must have succeeded first:
    `/var/backups` on `web03` was a file instead of a directory:
 
    ```text
-   back_up_price_list / web01: succeeded
-   back_up_price_list / web02: succeeded
-   back_up_price_list / web03: failed
-     copy_old_price_list: exit status 1
-   back_up_price_list / web04: stopped
-     not started: on_node_failure stop_fleet_stage after back_up_price_list failed on web03
-   write_price_list / web01: succeeded
-   write_price_list / web02: succeeded
-   write_price_list / web03: blocked
-     requires same_node fleet stage back_up_price_list to succeed on web03
-   write_price_list / web04: blocked
-     requires same_node fleet stage back_up_price_list to succeed on web04
-   ...
-     back_up_price_list / web03 / copy_old_price_list: failed, changed — exit status 1
-       exit code: 1
-       cp: cannot stat '/var/backups/prices.html.old': Not a directory
-   ...
-   Run f19600a5: failed
+   FAILED
+
+     back_up_price_list  [web04]: stopped
+       not started: on_node_failure stop_fleet_stage after back_up_price_list failed on web03
+
+     write_price_list  [web03]: blocked
+       requires same_node fleet stage back_up_price_list to succeed on web03
+
+     write_price_list  [web04]: blocked
+       requires same_node fleet stage back_up_price_list to succeed on web04
+
+     back_up_price_list  [web03]
+       ✗ copy_old_price_list  (failed, changed) — exit status 1
+           exit code: 1
+           cp: cannot stat '/var/backups/prices.html.old': Not a directory
+
+   RECAP
+
+     web01   succeeded   2 changed   0 failed
+     web02   succeeded   2 changed   0 failed
+     web03   failed      2 failed (fleet stage write_price_list)
+     web04   blocked     1 not finished (fleet stage back_up_price_list)   1 failed (fleet stage write_price_list)
+
+   Run f19600a5: failed (nodes: 2 finished · 1 failed · 1 blocked)
    ```
 
    Without `requires`, `web04` would have written the new page with no
@@ -580,8 +596,10 @@ server, write `all_nodes` instead:
 Then the same failure on `web03` blocks every web server:
 
 ```text
-write_price_list / web01: blocked
-  requires all_nodes fleet stage back_up_price_list to succeed (web03 is failed)
+FAILED
+
+  write_price_list  [web01]: blocked
+    requires all_nodes fleet stage back_up_price_list to succeed (web03 is failed)
 ```
 
 How `requires` decides:

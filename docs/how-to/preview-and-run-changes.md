@@ -52,13 +52,16 @@ them, and read what each result and exit code means.
    difference:
 
    ```text
-   set_up_nginx / web01 / write_home_page: succeeded, would_change
-   set_up_nginx / web01 / write_home_page: would create "/srv/shop/public/index.html"
-     absent -> 14 bytes, permissions_mode 0644, uid 0, gid 0
-     --- before
-     +++ after
-     @@ -0,0 +1,1 @@
-     +<h1>Shop</h1>
+   WOULD CHANGE
+
+     set_up_nginx  [web01]
+       • write_home_page
+           would create "/srv/shop/public/index.html"
+             absent -> 14 bytes, permissions_mode 0644, uid 0, gid 0
+             --- before
+             +++ after
+             @@ -0,0 +1,1 @@
+             +<h1>Shop</h1>
    ```
 
    A first dryrun on a server also sets up MMX there: it installs MMX's
@@ -81,10 +84,9 @@ them, and read what each result and exit code means.
    such as `--limit web01,web02`. It never adds a node that the playbook
    doesn't select.
 
-   **Check:** the header line shows `Limit: web01   Selected: 1 node`, each
-   node task says `succeeded` with `changed` or `unchanged`, and the run
-   ends with `Run ...: succeeded` and exit code 0. Look at the server, such
-   as the page it now serves, before you go on.
+   **Check:** the header line shows `Limit: web01`, `RECAP` lists `web01`
+   as `succeeded`, and the run ends with `Run ...: succeeded` and exit code
+   0. Look at the server, such as the page it now serves, before you go on.
 
 5. **Run the playbook on every server it selects.**
 
@@ -92,15 +94,14 @@ them, and read what each result and exit code means.
    mmx run set_up_web_servers
    ```
 
-   **Check:** `Run ...: succeeded` and exit code 0. `web01` now says
-   `unchanged` for every node task.
+   **Check:** `Run ...: succeeded` and exit code 0. `web01` now counts all
+   node tasks as `unchanged` in `RECAP`.
 
 6. **If the run failed, choose how to go on.** A failed run ends with the
    commands to use next:
 
    ```text
-   Run 6bd33f06: failed
-   1 failed
+   Run 6bd33f06: failed (nodes: 1 failed)
    Saved: /home/you/shop/.mmx/runs/20261115T035339.314724231-6bd33f06bbfa8a71
    Inspect:                mmx results 6bd33f06
    Resume unfinished work: mmx resume 6bd33f06
@@ -200,8 +201,9 @@ them in a script.
 ## Output for many servers, and for a coding agent
 
 - `--output=nodes` shows each server. `--output=summary` groups servers with
-  the same results, such as `set_up_nginx / 2 nodes [web01, web02]:
-  succeeded`. Without the flag, MMX shows each server for up to ten
+  the same results, such as `2 nodes [web01, web02]   succeeded   2 unchanged
+  0 failed` in `RECAP` and `set_up_nginx  2 nodes [web01, web02]` in task
+  sections. Without the flag, MMX shows each server for up to ten
   servers, and groups them for more.
 - `--json` prints the whole run as one JSON object instead: its `id`, its
   `status`, whether it was a `dryrun`, and in `entries` one entry for each

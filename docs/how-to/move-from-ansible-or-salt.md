@@ -391,23 +391,31 @@ Debian 13 servers.
    ```text
    203.0.113.12: setting up MMX through verified SSH
    203.0.113.11: setting up MMX through verified SSH
-   web01: 1 node task would change (install_nginx). 1 may change (shop_site/activate/reload_nginx). 2 not checked yet: they usually check what earlier node tasks install or create; mmx run checks them for real. 0 failed.
-   web02: 1 node task would change (install_nginx). 1 may change (shop_site/activate/reload_nginx). 2 not checked yet: they usually check what earlier node tasks install or create; mmx run checks them for real. 0 failed.
-   ...
-     set_up_nginx / web01 / install_nginx: succeeded, would_change
-       [{"name":"nginx-common","to":"1.26.3-3+deb13u10"},{"name":"nginx","to":"1.26.3-3+deb13u10"}]
-     set_up_nginx / web01 / shop_site/changes/write_site_file: not_checked, unknown — the parent directory /etc/nginx/conf.d does not exist; create it with an earlier directory node task. The earlier node task install_nginx would change this node first and may provide what is missing; if the run then succeeds, change nothing.
-     set_up_nginx / web01 / shop_site/activate/reload_nginx: skipped, unknown — service state can be checked after the node task block's proposed changes are applied
-     set_up_nginx / web01 / shop_site/verify/check_shop_site: not_checked, unchanged — Get "http://127.0.0.1:8080/": dial tcp 127.0.0.1:8080: connect: connection refused
-   ...
-   Run 76f63216: succeeded
-   2 finished
+
+   WOULD CHANGE
+
+     set_up_nginx  [web01]
+       • install_nginx
+           [{"name":"nginx-common","to":"1.26.3-3+deb13u10"},{"name":"nginx","to":"1.26.3-3+deb13u10"}]
+       • shop_site/changes/write_site_file  (not checked yet) — the parent directory /etc/nginx/conf.d does not exist; create it with an earlier directory node task. The earlier node task install_nginx would change this node first and may provide what is missing; if the run then succeeds, change nothing.
+       • shop_site/activate/reload_nginx  (may change) — service state can be checked after the node task block's proposed changes are applied
+       • shop_site/verify/check_shop_site  (not checked yet) — Get "http://127.0.0.1:8080/": dial tcp 127.0.0.1:8080: connect: connection refused
+     ...
+
+   RECAP
+
+     web01   succeeded   1 would change   1 may change   2 not checked yet   0 failed
+     web02   succeeded   1 would change   1 may change   2 not checked yet   0 failed
+
+   Note: "not checked yet" tasks usually check what earlier node tasks install or create; mmx run checks them for real.
+
+   Run 76f63216: succeeded (nodes: 2 finished)
    Saved: /home/you/shop/.mmx/runs/20261115T073157.780081110-76f63216ed591b19
    exit code 3
    ```
 
-   **Check:** `install_nginx` says `would_change`, the site file says
-   `not_checked`, and the exit code is 3. Exit code 3 means that the
+   **Check:** `install_nginx` appears under `WOULD CHANGE`, the site file
+   says `(not checked yet)`, and the exit code is 3. Exit code 3 means that the
    dryrun worked but could not check some work. The `not_checked` result is expected
    on a fresh server: the nginx package creates `/etc/nginx/conf.d`, and a
    dryrun installs nothing.
@@ -423,16 +431,23 @@ Debian 13 servers.
    Part of the output, for `web01`:
 
    ```text
-     set_up_nginx / web01 / install_nginx: succeeded, changed
-       [{"name":"nginx-common","to":"1.26.3-3+deb13u10"},{"name":"nginx","to":"1.26.3-3+deb13u10"}]
-     set_up_nginx / web01 / shop_site/changes/write_site_file: succeeded, changed
-     set_up_nginx / web01 / shop_site/changes/write_site_file: created "/etc/nginx/conf.d/shop.conf"
-       absent -> 85 bytes, permissions_mode 0644, uid 0, gid 0
-     set_up_nginx / web01 / shop_site/activate/reload_nginx: succeeded, changed — service was not running; started
-     set_up_nginx / web01 / shop_site/verify/check_shop_site: succeeded, unchanged
-     set_up_nginx / web01 / shop_site: succeeded, changed
-   ...
-   Run 5f3e7ce9: succeeded
+   CHANGED
+
+     set_up_nginx  [web01]
+       • install_nginx
+           [{"name":"nginx-common","to":"1.26.3-3+deb13u10"},{"name":"nginx","to":"1.26.3-3+deb13u10"}]
+       • shop_site/changes/write_site_file
+           created "/etc/nginx/conf.d/shop.conf"
+             absent -> 85 bytes, permissions_mode 0644, uid 0, gid 0
+       • shop_site/activate/reload_nginx — service was not running; started
+     ...
+
+   RECAP
+
+     web01   succeeded   3 changed   1 unchanged   0 failed
+     web02   succeeded   3 changed   1 unchanged   0 failed
+
+   Run 5f3e7ce9: succeeded (nodes: 2 finished)
    ```
 
    **Check:** the run ends with `Run ...: succeeded` and exit code 0, and
@@ -453,9 +468,9 @@ Debian 13 servers.
    mmx run set_up_web_servers
    ```
 
-   **Check:** every node task says `succeeded, unchanged`. If a node task
-   says `changed`, a value differs between runs: read the node task's
-   line, which says what changed.
+   **Check:** the run prints `No changes.` and `RECAP` counts `4 unchanged`
+   on each server. If a node task appears under `CHANGED`, a value differs
+   between runs: read the node task's line, which says what changed.
 
 10. **Change the variable, and preview on one server.** Step 10 shows how
     MMX does the handler's work. In `inventories/example.yml`, change
@@ -467,22 +482,26 @@ Debian 13 servers.
     ```
 
     ```text
-      set_up_nginx / web01 / shop_site/changes/write_site_file: would update "/etc/nginx/conf.d/shop.conf"
-        85 bytes, permissions_mode 0644, uid 0, gid 0 -> 85 bytes, permissions_mode 0644, uid 0, gid 0
-        --- before
-        +++ after
-        @@ -1,5 +1,5 @@
-         server {
-        -  listen 8080;
-        +  listen 8081;
-           default_type text/plain;
-           return 200 "Shop on web01\n";
-         }
-      set_up_nginx / web01 / shop_site/activate/reload_nginx: succeeded, would_change — tracked input /etc/nginx/conf.d/shop.conf changed after the service last started or reloaded
+    WOULD CHANGE
+
+      set_up_nginx  [web01]
+        • shop_site/changes/write_site_file
+            would update "/etc/nginx/conf.d/shop.conf"
+              85 bytes, permissions_mode 0644, uid 0, gid 0 -> 85 bytes, permissions_mode 0644, uid 0, gid 0
+              --- before
+              +++ after
+              @@ -1,5 +1,5 @@
+               server {
+              -  listen 8080;
+              +  listen 8081;
+                 default_type text/plain;
+                 return 200 "Shop on web01\n";
+               }
+        • shop_site/activate/reload_nginx — tracked input /etc/nginx/conf.d/shop.conf changed after the service last started or reloaded
     ```
 
-    **Check:** the diff shows the new port, and `reload_nginx` says
-    `would_change`. The check `check_shop_site` says `not_checked`, and
+    **Check:** the diff shows the new port, and `reload_nginx` appears under
+    `WOULD CHANGE`. The check `check_shop_site` says `(not checked yet)`, and
     the exit code is 3, because nothing listens on port 8081 before the
     run.
 
@@ -493,8 +512,8 @@ Debian 13 servers.
     ```
 
     **Check:** on each server, `write_site_file` says `updated` and
-    `reload_nginx` says
-    `succeeded, changed — tracked input /etc/nginx/conf.d/shop.conf changed after the service last started or reloaded`.
+    `reload_nginx` appears under `CHANGED` with
+    `tracked input /etc/nginx/conf.d/shop.conf changed after the service last started or reloaded`.
     The run ends with exit code 0, and
     `curl http://203.0.113.12:8081/` prints `Shop on web02`.
 

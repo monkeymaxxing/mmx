@@ -348,22 +348,30 @@ turn, and saving values to files on your controller machine.
    waits for the run:
 
    ```text
-   prepare_database / db01: not_checked
-     playbooks/connect_servers.yml:21:16 (fleet_stages[0].outputs.app_key): .node_tasks.read_app_key.content: read_app_key is not_checked: file does not exist: /etc/shop/app_key. The earlier node task create_config_directory would change this node first and may provide what is missing; if the run then succeeds, change nothing.; value supplied at playbooks/connect_servers.yml:15:9 (fleet_stages[0].node_tasks[2])
-   configure_app / web01: succeeded
-   configure_app / web02: succeeded
-   configure_load_balancer / lb01: succeeded
-   ...
-     prepare_database / db01 / generate_app_key: skipped, unknown — the shell node task has no dryrun command; set dryrun to a read-only command, or run_script_in_dryrun: true for a script that changes nothing, to check the task
-     prepare_database / db01 / read_app_key: not_checked, unknown — file does not exist: /etc/shop/app_key. The earlier node task create_config_directory would change this node first and may provide what is missing; if the run then succeeds, change nothing.
-   ...
-     configure_app / web01 / write_app_config: not_checked, unknown — playbooks/connect_servers.yml:34:20 (fleet_stages[1].node_tasks[1].file.content): .outputs.prepare_database.db01.address: prepare_database on db01 is not_checked: ...
-   ...
-     configure_load_balancer / lb01 / check_each_app_server[web01]: succeeded, unchanged
-     configure_load_balancer / lb01 / check_each_app_server[web02]: succeeded, unchanged
-   ...
-   Run 3f766dc5: succeeded
-   4 finished
+   INCOMPLETE
+
+     prepare_database  [db01]: not_checked
+       playbooks/connect_servers.yml:21:16 (fleet_stages[0].outputs.app_key): .node_tasks.read_app_key.content: read_app_key is not_checked: file does not exist: /etc/shop/app_key. The earlier node task create_config_directory would change this node first and may provide what is missing; if the run then succeeds, change nothing.; value supplied at playbooks/connect_servers.yml:15:9 (fleet_stages[0].node_tasks[2])
+
+   WOULD CHANGE
+
+     prepare_database  [db01]
+       • generate_app_key  (may change) — the shell node task has no dryrun command; set dryrun to a read-only command, or run_script_in_dryrun: true for a script that changes nothing, to check the task
+       • read_app_key  (not checked yet) — file does not exist: /etc/shop/app_key. The earlier node task create_config_directory would change this node first and may provide what is missing; if the run then succeeds, change nothing.
+     ...
+
+     configure_app  [web01]
+       • write_app_config  (not checked yet) — playbooks/connect_servers.yml:34:20 (fleet_stages[1].node_tasks[1].file.content): .outputs.prepare_database.db01.address: prepare_database on db01 is not_checked: ...
+     ...
+
+   RECAP
+
+     db01    succeeded   1 would change   1 may change   1 not checked yet   0 failed
+     web01   succeeded   1 would change   1 not checked yet   0 failed
+     web02   succeeded   1 would change   1 not checked yet   0 failed
+     lb01    succeeded   1 would change   2 unchanged   0 failed
+
+   Run 3f766dc5: succeeded (nodes: 4 finished)
    exit code 3
    ```
 
@@ -400,24 +408,26 @@ turn, and saving values to files on your controller machine.
    `created`:
 
    ```text
-   prepare_database / db01: succeeded
-   configure_app / web01: succeeded
-   configure_app / web02: succeeded
-   configure_load_balancer / lb01: succeeded
-   ...
-     prepare_database / db01 / generate_app_key: succeeded, changed
-     prepare_database / db01 / read_app_key: succeeded, unchanged
-   ...
-     configure_app / web01 / write_app_config: succeeded, changed
-     configure_app / web01 / write_app_config: created "/etc/shop/app.conf"
-       absent -> 80 bytes, permissions_mode 0600, uid 0, gid 0
-   ...
-     configure_load_balancer / lb01 / load_balancer_site/changes/write_load_balancer_site: created "/etc/nginx/conf.d/shop.conf"
-       absent -> 188 bytes, permissions_mode 0644, uid 0, gid 0
-     configure_load_balancer / lb01 / load_balancer_site/activate/reload_nginx: succeeded, changed — service was not running; started
-     configure_load_balancer / lb01 / load_balancer_site/verify/check_shop_through_load_balancer: succeeded, unchanged
-   ...
-   Run c07180e8: succeeded
+   CHANGED
+
+     prepare_database  [db01]
+       • generate_app_key
+     ...
+
+     configure_app  [web01]
+       • write_app_config
+           created "/etc/shop/app.conf"
+             absent -> 80 bytes, permissions_mode 0600, uid 0, gid 0
+     ...
+
+     configure_load_balancer  [lb01]
+       • load_balancer_site/changes/write_load_balancer_site
+           created "/etc/nginx/conf.d/shop.conf"
+             absent -> 188 bytes, permissions_mode 0644, uid 0, gid 0
+       • load_balancer_site/activate/reload_nginx — service was not running; started
+     ...
+
+   Run c07180e8: succeeded (nodes: 4 finished)
    ```
 
    `reload_nginx` says `service was not running; started` on the first run, because
@@ -429,12 +439,13 @@ turn, and saving values to files on your controller machine.
    run's ID:
 
    ```sh
-   mmx results c07180e8 --fleet-stage prepare_database
+   mmx results c07180e8 --fleet-stage prepare_database --show-unchanged
    ```
 
    ```text
-   prepare_database / db01: succeeded
-     outputs: {"address":"203.0.113.21","app_key":"[redacted]"}
+   OUTPUT
+
+     prepare_database  [db01]  outputs: {"address":"203.0.113.21","app_key":"[redacted]"}
    ```
 
    The key shows as `[redacted]`, because the key is a secret. Then ask the
@@ -490,7 +501,7 @@ in a dryrun. MMX then reports the work that needs the value as
 known only during the run:
 
 ```text
-    file.content = "runtime (not evaluated)"
+    file.content = runtime (not evaluated)
       from playbooks/connect_servers.yml:34:20 (fleet_stages[1].node_tasks[1].file.content)
       reference "database_address = {{ .outputs.prepare_database.db01.address }}\ndatabase_key = {{ .outputs.prepare_database.db01.app_key }}\n"
 ```
@@ -598,12 +609,16 @@ fleet_stages:
 difference, also with `--limit web01`, because no other node is needed:
 
 ```text
-  configure_app / web01 / write_database_address: would create "/etc/shop/database.conf"
-    absent -> 33 bytes, permissions_mode 0644, uid 0, gid 0
-    --- before
-    +++ after
-    @@ -0,0 +1,1 @@
-    +database_address = 203.0.113.21
+WOULD CHANGE
+
+  configure_app  [web01]
+    • write_database_address
+        would create "/etc/shop/database.conf"
+          absent -> 33 bytes, permissions_mode 0644, uid 0, gid 0
+          --- before
+          +++ after
+          @@ -0,0 +1,1 @@
+          +database_address = 203.0.113.21
 ```
 
 [Values about other servers](use-variables-and-templates.md#values-about-other-servers)
@@ -655,9 +670,10 @@ list with one entry for the interface:
 ```
 
 `stdout_json[0].addr_info[0].local` is the first address of the first
-entry. A dryrun then shows `private_address: succeeded, unchanged`, and
-`mmx results --fleet-stage prepare_database` shows the same output as
-before: `outputs: {"address":"203.0.113.21","app_key":"[redacted]"}`.
+entry. A dryrun then counts `private_address` as unchanged, and
+`mmx results --fleet-stage prepare_database --show-unchanged` shows the
+same output as before:
+`outputs: {"address":"203.0.113.21","app_key":"[redacted]"}`.
 
 - Reading `stdout_json` of output that isn't valid JSON is an error that
   says so. A missing field is an error too, never an empty value.
@@ -686,12 +702,15 @@ loop repeats one node task, role call, or node task block for each item:
   order of its keys. The `as` variable holds `key` and `value`, such as
   `.app_server.key` (`web01`) and `.app_server.value.address`.
 
-Each iteration has its own line in the output, named after the key:
+Each iteration has its own line when shown (such as under `CHANGED` or
+with `--show-unchanged`), named after the key:
 
 ```text
-  configure_load_balancer / lb01 / check_each_app_server[web01]: succeeded, unchanged
-  configure_load_balancer / lb01 / check_each_app_server[web02]: succeeded, unchanged
-  configure_load_balancer / lb01 / check_each_app_server: succeeded, unchanged
+UNCHANGED / SKIPPED
+
+  configure_load_balancer  [lb01]
+    · check_each_app_server[web01]  (succeeded, unchanged)
+    · check_each_app_server[web02]  (succeeded, unchanged)
 ```
 
 A later node task in the same fleet stage reads the iterations' results in

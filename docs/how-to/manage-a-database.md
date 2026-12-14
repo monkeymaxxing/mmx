@@ -163,18 +163,27 @@ another machine, from the application server `app01`.
    On a server without PostgreSQL, the output looks like this:
 
    ```text
-   db01: 1 node task would change (install_postgresql). 4 not checked yet: they usually check what earlier node tasks install or create; mmx run checks them for real. 0 failed.
-   set_up_postgresql / db01: succeeded
-     set_up_postgresql / db01 / install_postgresql: succeeded, would_change
-       [{"name":"perl-modules-5.40","to":"5.40.1-6+deb13u1"},...,{"name":"postgresql-17","to":"17.12-0+deb13u1"},{"name":"postgresql","to":"17+278"},...]
-     set_up_postgresql / db01 / start_postgresql: not_checked, unknown — unit postgresql.service is not installed yet; an earlier node task may install it
-     set_up_postgresql / db01 / wait_for_postgresql: not_checked, unchanged — dial tcp 127.0.0.1:5432: connect: connection refused
-     set_up_postgresql / db01 / create_shop_role: not_checked, unknown — postgresql_role: psql is not installed; install the package that provides it in an earlier node task: postgresql-client (apt), postgresql (dnf, zypper), postgresql-libs (pacman). It comes with PostgreSQL's server package; for a server on another machine, install the client alone. The earlier node task install_postgresql would change this node first and may provide what is missing; if the run then succeeds, change nothing.
-     set_up_postgresql / db01 / create_shop_database: not_checked, unknown — postgresql_database: psql is not installed; ...
-   Run cc8f6adb: succeeded
+   WOULD CHANGE
+
+     set_up_postgresql  [db01]
+       • install_postgresql
+           [{"name":"perl-modules-5.40","to":"5.40.1-6+deb13u1"},...,{"name":"postgresql-17","to":"17.12-0+deb13u1"},{"name":"postgresql","to":"17+278"},...]
+       • start_postgresql  (not checked yet) — unit postgresql.service is not installed yet; an earlier node task may install it
+       • wait_for_postgresql  (not checked yet) — dial tcp 127.0.0.1:5432: connect: connection refused
+       • create_shop_role  (not checked yet) — postgresql_role: psql is not installed; install the package that provides it in an earlier node task: postgresql-client (apt), postgresql (dnf, zypper), postgresql-libs (pacman). It comes with PostgreSQL's server package; for a server on another machine, install the client alone. The earlier node task install_postgresql would change this node first and may provide what is missing; if the run then succeeds, change nothing.
+       • create_shop_database  (not checked yet) — postgresql_database: psql is not installed; ...
+
+   RECAP
+
+     db01   succeeded   1 would change   4 not checked yet   0 failed
+
+   Note: "not checked yet" tasks usually check what earlier node tasks install or create; mmx run checks them for real.
+
+   Run cc8f6adb: succeeded (nodes: 1 finished)
    ```
 
-   **Check:** `install_postgresql` says `would_change`, and the exit code
+   **Check:** `install_postgresql` appears under `WOULD CHANGE`, the four
+   later tasks say `(not checked yet)`, and the exit code
    is 3. A dryrun installs nothing, so the dryrun cannot check the tasks
    that need the server. Exit code 3 means that some work could not be
    checked.
@@ -188,24 +197,30 @@ another machine, from the application server `app01`.
    ```
 
    ```text
-   db01: 4 node tasks changed (install_postgresql, start_postgresql, create_shop_role, create_shop_database). 1 unchanged. 0 failed.
-   set_up_postgresql / db01: succeeded
-     set_up_postgresql / db01 / install_postgresql: succeeded, changed
-       [{"name":"perl-modules-5.40","to":"5.40.1-6+deb13u1"},...]
-     set_up_postgresql / db01 / start_postgresql: succeeded, changed — service was not running; started
-     set_up_postgresql / db01 / wait_for_postgresql: succeeded, unchanged — TCP port 127.0.0.1:5432 accepts connections
-     set_up_postgresql / db01 / create_shop_role: succeeded, changed
-       {"changed_attributes":[],"created":true}
-     set_up_postgresql / db01 / create_shop_database: succeeded, changed
-       {"changed_attributes":[],"created":true}
-   Run 0df2c221: succeeded
+   CHANGED
+
+     set_up_postgresql  [db01]
+       • install_postgresql
+           [{"name":"perl-modules-5.40","to":"5.40.1-6+deb13u1"},...]
+       • start_postgresql — service was not running; started
+       • create_shop_role
+           {"changed_attributes":[],"created":true}
+       • create_shop_database
+           {"changed_attributes":[],"created":true}
+
+   RECAP
+
+     db01   succeeded   4 changed   1 unchanged   0 failed
+
+   Run 0df2c221: succeeded (nodes: 1 finished)
    ```
 
    `"created":true` says that the task created the role or the database.
    On a later run, `changed_attributes` names what the task changed on an
    existing role or database, such as `["password"]`.
 
-   **Check:** both database tasks say `created`, and the run ends with
+   **Check:** both database tasks say `"created":true`, `wait_for_postgresql`
+   is counted as `1 unchanged` in `RECAP`, and the run ends with
    `Run ...: succeeded` and exit code 0.
 
 5. **Check the database on the server.**
@@ -217,14 +232,17 @@ another machine, from the application server `app01`.
    **Check:** the database `shop` has the owner `shop`:
 
    ```text
-     run-command / db01 / command: succeeded, changed
-         datname  |  owner
-       -----------+----------
-        postgres  | postgres
-        shop      | shop
-        template1 | postgres
-        template0 | postgres
-       (4 rows)
+   OUTPUT
+
+     run-command  [db01]
+       • command
+            datname  |  owner
+           -----------+----------
+            postgres  | postgres
+            shop      | shop
+            template1 | postgres
+            template0 | postgres
+           (4 rows)
    ```
 
 6. **Run it again.**
@@ -233,8 +251,9 @@ another machine, from the application server `app01`.
    mmx run set_up_database
    ```
 
-   **Check:** every node task says `unchanged`, and the two database tasks
-   say `"created":false`.
+   **Check:** the run prints `No changes.` and `RECAP` shows `5 unchanged`.
+   `mmx results --show-unchanged` (or `--json`) shows `"created":false` on
+   both database tasks.
 
 To check that the new account can log in, without printing the password,
 run a `shell` node task that gives `psql` the password through `env`.
@@ -344,12 +363,13 @@ MySQL. The steps below install MariaDB, which Debian and Ubuntu package.
    echo "exit code $?"
    ```
 
-   **Check:** `install_mariadb` says `would_change`, the two database tasks
-   say `not_checked` because the client program `mariadb` is not installed
-   yet, and the exit code is 3:
+   **Check:** `install_mariadb` appears under `WOULD CHANGE`, the two
+   database tasks say `(not checked yet)` because the client program
+   `mariadb` is not installed yet, and the exit code is 3:
 
    ```text
-     set_up_mariadb / db01 / create_shop_database: not_checked, unknown — mysql_database: neither the program mariadb nor the program mysql is installed; each comes with its database server's package, and a server on another machine needs the client alone. ...
+     set_up_mariadb  [db01]
+       • create_shop_database  (not checked yet) — mysql_database: neither the program mariadb nor the program mysql is installed; each comes with its database server's package, and a server on another machine needs the client alone. ...
    ```
 
 4. **Run.**
@@ -359,19 +379,25 @@ MySQL. The steps below install MariaDB, which Debian and Ubuntu package.
    ```
 
    ```text
-   db01: 4 node tasks changed (install_mariadb, start_mariadb, create_shop_database, create_shop_account). 0 failed.
-   set_up_mariadb / db01: succeeded
-     set_up_mariadb / db01 / install_mariadb: succeeded, changed
-       [{"name":"galera-4","to":"26.4.23-0+deb13u1"},...]
-     set_up_mariadb / db01 / start_mariadb: succeeded, changed — service was not running; started
-     set_up_mariadb / db01 / create_shop_database: succeeded, changed
-       {"changed_attributes":[],"created":true}
-     set_up_mariadb / db01 / create_shop_account: succeeded, changed — created the account shop@localhost; granted ALL PRIVILEGES on shop.*
-       {"changed_attributes":[],"created":true}
-   Run 33b0a24d: succeeded
+   CHANGED
+
+     set_up_mariadb  [db01]
+       • install_mariadb
+           [{"name":"galera-4","to":"26.4.23-0+deb13u1"},...]
+       • start_mariadb — service was not running; started
+       • create_shop_database
+           {"changed_attributes":[],"created":true}
+       • create_shop_account — created the account shop@localhost; granted ALL PRIVILEGES on shop.*
+           {"changed_attributes":[],"created":true}
+
+   RECAP
+
+     db01   succeeded   4 changed   0 failed
+
+   Run 33b0a24d: succeeded (nodes: 1 finished)
    ```
 
-   **Check:** both database tasks say `created`, and the run ends with
+   **Check:** both database tasks say `"created":true`, and the run ends with
    `Run ...: succeeded` and exit code 0.
 
 5. **Check the account on the server.**
@@ -384,14 +410,17 @@ MySQL. The steps below install MariaDB, which Debian and Ubuntu package.
    `shop`:
 
    ```text
-     run-command / db01 / command: succeeded, changed
-       User	Host	Db
-       shop	localhost	shop
+   OUTPUT
+
+     run-command  [db01]
+       • command
+           User	Host	Db
+           shop	localhost	shop
    ```
 
-6. **Run it again.** `mmx run set_up_database` says `unchanged` for every
-   node task. A run after you changed the secret's value changes only the
-   account's password.
+6. **Run it again.** `mmx run set_up_database` prints `No changes.` and
+   counts `4 unchanged` in `RECAP`. A run after you changed the secret's
+   value changes only the account's password.
 
 The application's configuration file reads the same secret, as the end of
 the PostgreSQL route says.
@@ -520,23 +549,30 @@ Before you start this route:
    ```
 
    ```text
-   app01: 4 node tasks changed (install_postgresql_client, write_database_authority, create_shop_role, create_shop_database). 0 failed.
-   create_shop_database / app01: succeeded
-     create_shop_database / app01 / install_postgresql_client: succeeded, changed
-       [{"name":"perl-modules-5.40","to":"5.40.1-6+deb13u1"},...,{"name":"postgresql-client","to":"17+278"}]
-     create_shop_database / app01 / write_database_authority: succeeded, changed
-     create_shop_database / app01 / write_database_authority: created "/etc/ssl/database-authority.crt"
-       absent -> 1159 bytes, permissions_mode 0644, uid 0, gid 0
-     create_shop_database / app01 / create_shop_role: succeeded, changed
-       {"changed_attributes":[],"created":true}
-     create_shop_database / app01 / create_shop_database: succeeded, changed
-       {"changed_attributes":[],"created":true}
-   Run afa0914c: succeeded
+   CHANGED
+
+     create_shop_database  [app01]
+       • install_postgresql_client
+           [{"name":"perl-modules-5.40","to":"5.40.1-6+deb13u1"},...,{"name":"postgresql-client","to":"17+278"}]
+       • write_database_authority
+           created "/etc/ssl/database-authority.crt"
+             absent -> 1159 bytes, permissions_mode 0644, uid 0, gid 0
+       • create_shop_role
+           {"changed_attributes":[],"created":true}
+       • create_shop_database
+           {"changed_attributes":[],"created":true}
+
+   RECAP
+
+     app01   succeeded   4 changed   0 failed
+
+   Run afa0914c: succeeded (nodes: 1 finished)
    ```
 
-   **Check:** both database tasks say `created`, and the run ends with
-   `Run ...: succeeded` and exit code 0. A second run, and a dryrun after
-   the second run, say `unchanged` for every node task, with exit code 0.
+   **Check:** both database tasks say `"created":true`, and the run ends with
+   `Run ...: succeeded` and exit code 0. A second run prints `No changes.`,
+   and a dryrun after the second run prints `No changes needed.`, with exit
+   code 0.
 
 **The same route with MariaDB or MySQL.** The tasks take `login_user`
 instead of `login_role`, and the node needs the client package
@@ -588,10 +624,13 @@ every address that starts with `203.0.113.`, the application servers'
 network. `mmx run create_shop_database_on_mariadb` then says:
 
 ```text
-  create_shop_database / app01 / create_shop_database: succeeded, changed
-    {"changed_attributes":[],"created":true}
-  create_shop_database / app01 / create_shop_account: succeeded, changed — created the account shop@203.0.113.%; granted ALL PRIVILEGES on shop.*
-    {"changed_attributes":[],"created":true}
+CHANGED
+
+  create_shop_database  [app01]
+    • create_shop_database
+        {"changed_attributes":[],"created":true}
+    • create_shop_account — created the account shop@203.0.113.%; granted ALL PRIVILEGES on shop.*
+        {"changed_attributes":[],"created":true}
 ```
 
 On the Red Hat family, the client package is `mariadb`.

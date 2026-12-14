@@ -129,20 +129,23 @@ may use another tool than the distribution's installer.
    ```
 
    ```text
-     network_settings / web01 / main_network_card: succeeded, would_change — Would replace /etc/systemd/network/10-cloud-init-eth0.network and activate it. Whether systemd-networkd accepts the proposed network configuration change and whether the node remains reachable after activation were not checked.
-     network_settings / web01 / main_network_card: would update "/etc/systemd/network/10-cloud-init-eth0.network"
-       40 bytes, permissions_mode 0644, uid 998, gid 998 -> 89 bytes, permissions_mode 0644, uid 0, gid 0
-       --- before
-       +++ after
-       @@ -2,5 +2,6 @@
-        Name=eth0
+   WOULD CHANGE
 
-        [Network]
-       -DHCP=ipv4
-       -
-       +Address=203.0.113.11/24
-       +Gateway=203.0.113.1
-       +DNS=203.0.113.1
+     network_settings  [web01]
+       • main_network_card — Would replace /etc/systemd/network/10-cloud-init-eth0.network and activate it. Whether systemd-networkd accepts the proposed network configuration change and whether the node remains reachable after activation were not checked.
+           would update "/etc/systemd/network/10-cloud-init-eth0.network"
+             40 bytes, permissions_mode 0644, uid 998, gid 998 -> 89 bytes, permissions_mode 0644, uid 0, gid 0
+             --- before
+             +++ after
+             @@ -2,5 +2,6 @@
+              Name=eth0
+
+              [Network]
+             -DHCP=ipv4
+             -
+             +Address=203.0.113.11/24
+             +Gateway=203.0.113.1
+             +DNS=203.0.113.1
    exit code 2
    ```
 
@@ -157,12 +160,18 @@ may use another tool than the distribution's installer.
    ```
 
    ```text
-   web01: 1 node task changed (main_network_card). 0 failed.
-   network_settings / web01: succeeded
-     network_settings / web01 / main_network_card: succeeded, changed
-     network_settings / web01 / main_network_card: updated "/etc/systemd/network/10-cloud-init-eth0.network"
-       40 bytes, permissions_mode 0644, uid 998, gid 998 -> 89 bytes, permissions_mode 0644, uid 0, gid 0
-   Run ad684c47: succeeded
+   CHANGED
+
+     network_settings  [web01]
+       • main_network_card
+           updated "/etc/systemd/network/10-cloud-init-eth0.network"
+             40 bytes, permissions_mode 0644, uid 998, gid 998 -> 89 bytes, permissions_mode 0644, uid 0, gid 0
+
+   RECAP
+
+     web01   succeeded   1 changed   0 failed
+
+   Run ad684c47: succeeded (nodes: 1 finished)
    ```
 
    The run took about three seconds. New SSH and HTTPS connections reached
@@ -180,11 +189,15 @@ may use another tool than the distribution's installer.
    eth0@if4460      UP             203.0.113.11/24
    ```
 
-   A second `mmx run network_settings` finds the same file and waits for
-   nothing:
+   A second `mmx run network_settings` finds the same file, prints
+   `No changes.`, and waits for nothing (`mmx results --show-unchanged`
+   shows the full reason):
 
    ```text
-     network_settings / web01 / main_network_card: succeeded, unchanged — Network configuration file /etc/systemd/network/10-cloud-init-eth0.network is unchanged; no activation or confirmation wait was needed.
+   UNCHANGED / SKIPPED
+
+     network_settings  [web01]
+       · main_network_card  (succeeded, unchanged) — Network configuration file /etc/systemd/network/10-cloud-init-eth0.network is unchanged; no activation or confirmation wait was needed.
    ```
 
 5. **See the server put the old file back.** This step makes a mistake on
@@ -199,15 +212,23 @@ may use another tool than the distribution's installer.
    ```
 
    ```text
-   web01: 1 node task failed (main_network_card).
-   network_settings / web01: failed
-     main_network_card: No reachability confirmation arrived over a new HTTPS connection or a new SSH connection within 2m. The previous file /etc/systemd/network/10-cloud-init-eth0.network and its running configuration are restored.
-     network_settings / web01 / main_network_card: failed, changed — No reachability confirmation arrived over a new HTTPS connection or a new SSH connection within 2m. The previous file /etc/systemd/network/10-cloud-init-eth0.network and its running configuration are restored.
-     network_settings / web01 / main_network_card: requested update "/etc/systemd/network/10-cloud-init-eth0.network"
-       89 bytes, permissions_mode 0644, uid 0, gid 0 -> 89 bytes, permissions_mode 0644, uid 0, gid 0
+   FAILED
+
+     network_settings  [web01]
+       ✗ main_network_card  (failed, changed) — No reachability confirmation arrived over a new HTTPS connection or a new SSH connection within 2m. The previous file /etc/systemd/network/10-cloud-init-eth0.network and its running configuration are restored.
+           requested update "/etc/systemd/network/10-cloud-init-eth0.network"
+             89 bytes, permissions_mode 0644, uid 0, gid 0 -> 89 bytes, permissions_mode 0644, uid 0, gid 0
+
+   RESTORES
+
      network_settings / web01 / file change 46975be97b78541d: /etc/systemd/network/10-cloud-init-eth0.network was restored to its previous state
        why the change was not kept: No reachability confirmation arrived over a new HTTPS connection or a new SSH connection within 2m.
-   Run a3c6997b: failed
+
+   RECAP
+
+     web01   failed   1 failed
+
+   Run a3c6997b: failed (nodes: 1 failed)
    exit code 1
    ```
 
@@ -377,25 +398,31 @@ old port, check new connections, and close the old port only then.
    ```
 
    ```text
-   web01: 2 node tasks would change (sshd_settings/changes/write_sshd_settings, sshd_settings/activate/reload_sshd). 1 not checked yet: it usually checks what an earlier node task installs or creates; mmx run checks it for real. 1 unchanged. 2 skipped. 0 failed.
-   web02: 4 node tasks would change (sshd_settings/changes/write_sshd_settings, sshd_settings/activate/regenerate_ssh_socket_ports, sshd_settings/activate/restart_ssh_socket, sshd_settings/activate/reload_sshd). 1 not checked yet: it usually checks what an earlier node task installs or creates; mmx run checks it for real. 1 unchanged. 0 failed.
-   ...
-     ssh_settings / web02 / sshd_settings/changes/write_sshd_settings: succeeded, would_change
-       check_new_file: succeeded
-     ssh_settings / web02 / sshd_settings/changes/write_sshd_settings: would create "/etc/ssh/sshd_config.d/10-shop.conf"
-       absent -> 91 bytes, permissions_mode 0644, uid 0, gid 0
-     ssh_settings / web02 / sshd_settings/validate/check_whole_sshd_configuration: succeeded, unchanged
-     ssh_settings / web02 / sshd_settings/activate/regenerate_ssh_socket_ports: succeeded, would_change — would run: tracked input /etc/ssh/sshd_config.d/10-shop.conf would change
-     ssh_settings / web02 / sshd_settings/activate/restart_ssh_socket: succeeded, would_change — tracked input /etc/ssh/sshd_config.d/10-shop.conf changed after the service last started or reloaded
-     ssh_settings / web02 / sshd_settings/activate/reload_sshd: succeeded, would_change — tracked input /etc/ssh/sshd_config.d/10-shop.conf changed after the service last started or reloaded
-     ssh_settings / web02 / sshd_settings/verify/check_new_port: not_checked, unchanged — dial tcp 127.0.0.1:2222: connect: connection refused
-     ssh_settings / web02 / sshd_settings: succeeded, would_change
-   Run bdced5d8: succeeded
+   WOULD CHANGE
+
+     ssh_settings  [web02]
+       • sshd_settings/changes/write_sshd_settings
+           check_new_file: succeeded
+           would create "/etc/ssh/sshd_config.d/10-shop.conf"
+             absent -> 91 bytes, permissions_mode 0644, uid 0, gid 0
+       • sshd_settings/activate/regenerate_ssh_socket_ports — would run: tracked input /etc/ssh/sshd_config.d/10-shop.conf would change
+       • sshd_settings/activate/restart_ssh_socket — tracked input /etc/ssh/sshd_config.d/10-shop.conf changed after the service last started or reloaded
+       • sshd_settings/activate/reload_sshd — tracked input /etc/ssh/sshd_config.d/10-shop.conf changed after the service last started or reloaded
+       • sshd_settings/verify/check_new_port  (not checked yet) — dial tcp 127.0.0.1:2222: connect: connection refused
+
+   RECAP
+
+     web01   succeeded   2 would change   1 not checked yet   1 unchanged   2 skipped   0 failed
+     web02   succeeded   4 would change   1 not checked yet   1 unchanged   0 failed
+
+   Note: "not checked yet" tasks usually check what earlier node tasks install or create; mmx run checks them for real.
+
+   Run bdced5d8: succeeded (nodes: 2 finished)
    exit code 3
    ```
 
-   The lines for `web01` are the same, except that the two Ubuntu node
-   tasks say `skipped, unchanged — when is false`.
+   On `web01`, the two Ubuntu node tasks are counted as `2 skipped` in
+   `RECAP` (`when is false`).
 
    **Check:** `check_new_file: succeeded` on each server. Exit code 3 is
    expected: nothing listens on port 2222 before the run, so the dryrun
@@ -420,16 +447,22 @@ old port, check new connections, and close the old port only then.
    ```
 
    ```text
-     ssh_settings / web02 / sshd_settings/changes/write_sshd_settings: succeeded, changed
-     ssh_settings / web02 / sshd_settings/changes/write_sshd_settings: created "/etc/ssh/sshd_config.d/10-shop.conf"
-       absent -> 91 bytes, permissions_mode 0644, uid 0, gid 0
-     ssh_settings / web02 / sshd_settings/validate/check_whole_sshd_configuration: succeeded, unchanged
-     ssh_settings / web02 / sshd_settings/activate/regenerate_ssh_socket_ports: succeeded, changed — ran because tracked input /etc/ssh/sshd_config.d/10-shop.conf changed
-     ssh_settings / web02 / sshd_settings/activate/restart_ssh_socket: succeeded, changed — tracked input /etc/ssh/sshd_config.d/10-shop.conf changed after the service last started or reloaded
-     ssh_settings / web02 / sshd_settings/activate/reload_sshd: succeeded, changed — tracked input /etc/ssh/sshd_config.d/10-shop.conf changed after the service last started or reloaded
-     ssh_settings / web02 / sshd_settings/verify/check_new_port: succeeded, unchanged — TCP port 127.0.0.1:2222 accepts connections
-     ssh_settings / web02 / sshd_settings: succeeded, changed
-   Run eea95472: succeeded
+   CHANGED
+
+     ssh_settings  [web02]
+       • sshd_settings/changes/write_sshd_settings
+           created "/etc/ssh/sshd_config.d/10-shop.conf"
+             absent -> 91 bytes, permissions_mode 0644, uid 0, gid 0
+       • sshd_settings/activate/regenerate_ssh_socket_ports — ran because tracked input /etc/ssh/sshd_config.d/10-shop.conf changed
+       • sshd_settings/activate/restart_ssh_socket — tracked input /etc/ssh/sshd_config.d/10-shop.conf changed after the service last started or reloaded
+       • sshd_settings/activate/reload_sshd — tracked input /etc/ssh/sshd_config.d/10-shop.conf changed after the service last started or reloaded
+
+   RECAP
+
+     web01   succeeded   2 changed   2 unchanged   2 skipped   0 failed
+     web02   succeeded   4 changed   2 unchanged   0 failed
+
+   Run eea95472: succeeded (nodes: 2 finished)
    ```
 
    **Check:** the run ends with `Run ...: succeeded`, and you can log in on

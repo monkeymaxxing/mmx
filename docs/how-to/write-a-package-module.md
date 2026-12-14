@@ -219,13 +219,19 @@ MMX's own package modules.
    `not_checked` with your reason, and the exit code is 3:
 
    ```text
-   test01: 1 node task may change (nginx/activate/start_nginx). 1 not checked yet: it usually checks what an earlier node task installs or creates; mmx run checks it for real. 0 failed.
-   install_nginx / test01: succeeded
-     install_nginx / test01 / nginx/changes/install_nginx_package: not_checked, unknown — mytool_package: the program mytool is not installed; mytool_package works only on a node whose distribution is mydistro; give the node task a condition on the node fact distribution.id
-     install_nginx / test01 / nginx/activate/start_nginx: skipped, unknown — service state can be checked after the node task block's proposed changes are applied
-     install_nginx / test01 / nginx: succeeded, unknown
-   Run 55abc510: succeeded
-   1 finished
+   WOULD CHANGE
+
+     install_nginx  [test01]
+       • nginx/changes/install_nginx_package  (not checked yet) — mytool_package: the program mytool is not installed; mytool_package works only on a node whose distribution is mydistro; give the node task a condition on the node fact distribution.id
+       • nginx/activate/start_nginx  (may change) — service state can be checked after the node task block's proposed changes are applied
+
+   RECAP
+
+     test01   succeeded   1 may change   1 not checked yet   0 failed
+
+   Note: "not checked yet" tasks usually check what earlier node tasks install or create; mmx run checks them for real.
+
+   Run 55abc510: succeeded (nodes: 1 finished)
    ```
 
    Then run `mmx run test_mytool_package`. The run fails at once, with the
@@ -233,13 +239,16 @@ MMX's own package modules.
    exit code is 1:
 
    ```text
-   test01: 1 node task failed (nginx/changes/install_nginx_package).
-   install_nginx / test01: failed
-     nginx: nginx/changes/install_nginx_package: mytool_package: the program mytool is not installed; mytool_package works only on a node whose distribution is mydistro; give the node task a condition on the node fact distribution.id
-     install_nginx / test01 / nginx/changes/install_nginx_package: failed, unchanged — mytool_package: the program mytool is not installed; mytool_package works only on a node whose distribution is mydistro; give the node task a condition on the node fact distribution.id
-     install_nginx / test01 / nginx: failed, unchanged — nginx/changes/install_nginx_package: mytool_package: the program mytool is not installed; mytool_package works only on a node whose distribution is mydistro; give the node task a condition on the node fact distribution.id
-   Run afb21223: failed
-   1 failed
+   FAILED
+
+     install_nginx  [test01]
+       ✗ nginx/changes/install_nginx_package  (failed) — mytool_package: the program mytool is not installed; mytool_package works only on a node whose distribution is mydistro; give the node task a condition on the node fact distribution.id
+
+   RECAP
+
+     test01   failed   1 failed
+
+   Run afb21223: failed (nodes: 1 failed)
    ```
 
    `mmx results afb21223 --json` shows `failure_kind: missing_prerequisite`
@@ -409,18 +418,23 @@ MMX's own package modules.
     mmx run test_mytool_package
     ```
 
-    **Check:** the package node task says `succeeded, changed` and lists
+    **Check:** the package node task appears under `CHANGED` and lists
     what the transaction changed, and nginx starts. With pacman, on an
     Arch Linux node:
 
     ```text
-    test01: 2 node tasks changed (nginx/changes/install_nginx_package, nginx/activate/start_nginx). 0 failed.
-    install_nginx / test01: succeeded
-      install_nginx / test01 / nginx/changes/install_nginx_package: succeeded, changed — installed mailcap 2.1.54-3, nginx 1.30.6-3; upgraded dbus from 1.16.2-2 to 1.16.4-1, libp11-kit from 0.26.5-1 to 0.26.6-1, p11-kit from 0.26.5-1 to 0.26.6-1, python-jsonpatch from 1.45-1 to 1.46-1, python-jsonpointer from 3.8-1 to 3.12-1
-        changed_packages: [{"from":"1.16.2-2","name":"dbus","to":"1.16.4-1"},{"from":"0.26.5-1","name":"libp11-kit","to":"0.26.6-1"},{"name":"mailcap","to":"2.1.54-3"},{"name":"nginx","to":"1.30.6-3"},{"from":"0.26.5-1","name":"p11-kit","to":"0.26.6-1"},{"from":"1.45-1","name":"python-jsonpatch","to":"1.46-1"},{"from":"3.8-1","name":"python-jsonpointer","to":"3.12-1"}]
-      install_nginx / test01 / nginx/activate/start_nginx: succeeded, changed — service was not running; started
-      install_nginx / test01 / nginx: succeeded, changed
-    Run 95aa8ded: succeeded
+    CHANGED
+
+      install_nginx  [test01]
+        • nginx/changes/install_nginx_package — installed mailcap 2.1.54-3, nginx 1.30.6-3; upgraded dbus from 1.16.2-2 to 1.16.4-1, libp11-kit from 0.26.5-1 to 0.26.6-1, p11-kit from 0.26.5-1 to 0.26.6-1, python-jsonpatch from 1.45-1 to 1.46-1, python-jsonpointer from 3.8-1 to 3.12-1
+            changed_packages: [{"from":"1.16.2-2","name":"dbus","to":"1.16.4-1"},{"from":"0.26.5-1","name":"libp11-kit","to":"0.26.6-1"},{"name":"mailcap","to":"2.1.54-3"},{"name":"nginx","to":"1.30.6-3"},{"from":"0.26.5-1","name":"p11-kit","to":"0.26.6-1"},{"from":"1.45-1","name":"python-jsonpatch","to":"1.46-1"},{"from":"3.8-1","name":"python-jsonpointer","to":"3.12-1"}]
+        • nginx/activate/start_nginx — service was not running; started
+
+    RECAP
+
+      test01   succeeded   2 changed   0 failed
+
+    Run 95aa8ded: succeeded (nodes: 1 finished)
     ```
 
     `changed_packages` lists every package that the transaction changed,
@@ -471,7 +485,7 @@ package manager's names and messages in the same places.
 | --- | --- | --- |
 | A second run changes nothing | Run `mmx run test_mytool_package` twice. Before and after the second run, look at the modification times of the package index's files, such as with `stat`. | The second run reports each node task `unchanged`, with `changed_packages: []`. The index's files keep their modification times: a node task with nothing to install refreshes nothing. |
 | A dryrun changes nothing | Remove nginx by hand. List the installed packages, run `mmx dryrun test_mytool_package --diff`, and list them again. | The dryrun reports `would_change` with nginx in `changed_packages`, and `would run:` with your command. Both lists of installed packages are the same, and the index's files keep their modification times. |
-| A new version restarts the service | Install another version of nginx by hand, such as an older one. On Arch Linux: `pacman -U https://archive.archlinux.org/packages/n/nginx/nginx-1.30.6-2-x86_64.pkg.tar.zst`. Run the playbook twice. | The first run reports `start_nginx: succeeded, changed — tracked input module mytool_package changed after the service last started or reloaded`. The second run reports `start_nginx: succeeded, unchanged`. |
+| A new version restarts the service | Install another version of nginx by hand, such as an older one. On Arch Linux: `pacman -U https://archive.archlinux.org/packages/n/nginx/nginx-1.30.6-2-x86_64.pkg.tar.zst`. Run the playbook twice. | The first run lists `• nginx/activate/start_nginx — tracked input module mytool_package changed after the service last started or reloaded` under `CHANGED`. The second run prints `No changes.` with `2 unchanged` in `RECAP`. |
 | A misspelled name fails without another try | Write `nginxx` in the test playbook, and run it. | The dryrun reports `not_checked`, because a run refreshes the index first. The run fails once with `invalid_inputs`, after the refresh: `mytool_package.packages: pacman's package databases have no package nginxx; ...`. |
 | A name that breaks a rule fails before the refresh | Write a name with a character that your rules refuse, such as `extra/nginx` for pacman, and run the playbook. | The run fails with your rule, as in step 4, and the index's files keep their modification times. |
 | A name of a group or a provided name is refused | Write a group's name, or a name that another package provides, such as `sh`, with `state: absent` too. | `mytool_package.packages: sh is a group or a name that another package provides, not a package of its own; name each package itself`. If your module handles such names on purpose, its page says how. |

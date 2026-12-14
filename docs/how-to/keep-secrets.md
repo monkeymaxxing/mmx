@@ -209,18 +209,21 @@ from environment variables, and keep a separate vault for staging.
    result MMX hides, such as one that writes a secret:
 
    ```text
-     write_shop_settings / web01 / write_database_settings: succeeded, would_change
-     write_shop_settings / web01 / write_database_settings: would create "/etc/shop/database.env"
-       absent -> 119 bytes, permissions_mode 0600, uid 0, gid 0
-       contents suppressed for a task using secrets
+   WOULD CHANGE
+
+     write_shop_settings  [web01]
+       • write_database_settings
+           would create "/etc/shop/database.env"
+             absent -> 119 bytes, permissions_mode 0600, uid 0, gid 0
+             contents suppressed for a task using secrets
    ```
 
    On a server where MMX has not run before, the output also has the line
    `203.0.113.11: setting up MMX through verified SSH`, because the first
    dryrun installs MMX's node program there.
 
-   **Check:** `write_database_settings` says `would_change` on each server,
-   and the exit code is 2, which for a dryrun means "something would
+   **Check:** `write_database_settings` appears under `WOULD CHANGE` on each
+   server, and the exit code is 2, which for a dryrun means "something would
    change".
 
 6. **Make the change.**
@@ -295,13 +298,13 @@ says what happens when that source fails.
    which keeps a CI log short:
 
    ```text
-   2 nodes [web01, web02]: 2 node tasks unchanged. 0 failed.
-   write_shop_settings / 2 nodes [web01, web02]: succeeded
-     write_shop_settings / 2 nodes [web01, web02] / create_settings_directory: succeeded, unchanged
-     write_shop_settings / 2 nodes [web01, web02] / create_settings_directory: directory "/etc/shop"
-       checked 1 directories and 0 files; 0 metadata updates
-     write_shop_settings / 2 nodes [web01, web02] / write_database_settings: succeeded, unchanged
-   Run 86a155d0: succeeded
+   No changes.
+
+   RECAP
+
+     2 nodes [web01, web02]   succeeded   2 unchanged   0 failed
+
+   Run 86a155d0: succeeded (nodes: 2 finished)
    ```
 
    **Check:** the run ends with `Run ...: succeeded` and exit code 0.
@@ -470,8 +473,9 @@ in a password manager. Run this yourself, in a terminal:
 mmx secrets show database_password
 ```
 
-MMX prints the value and the line
-``Clear your terminal afterwards with `clear`.`` Do so when you have copied
+MMX prints only the value to standard output, and writes the reminder
+``Clear your terminal afterwards with `clear`.`` to standard error. Do so
+when you have copied
 the value. `mmx secrets show` prints nothing through a pipe, into a file,
 or through a coding agent, so a value never lands in an agent's
 conversation or a log by accident. [`mmx secrets show`](../reference/secrets.md#mmx-secrets-show)

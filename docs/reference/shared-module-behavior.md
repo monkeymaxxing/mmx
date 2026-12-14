@@ -77,13 +77,16 @@ mmx dryrun set_up_web_servers --diff
 ```
 
 ```text
-set_up_nginx / web01 / write_home_page: succeeded, would_change
-set_up_nginx / web01 / write_home_page: would create "/srv/shop/public/index.html"
-  absent -> 14 bytes, permissions_mode 0644, uid 0, gid 0
-  --- before
-  +++ after
-  @@ -0,0 +1,1 @@
-  +<h1>Shop</h1>
+WOULD CHANGE
+
+  set_up_nginx  [web01]
+    • write_home_page
+        would create "/srv/shop/public/index.html"
+          absent -> 14 bytes, permissions_mode 0644, uid 0, gid 0
+          --- before
+          +++ after
+          @@ -0,0 +1,1 @@
+          +<h1>Shop</h1>
 ```
 
 The line after the path is the file's size, mode, owner ID, and group ID,

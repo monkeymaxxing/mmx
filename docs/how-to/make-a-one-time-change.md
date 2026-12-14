@@ -125,19 +125,32 @@ mark the one-time playbook as completed when no server needs the work.
    ```
 
    ```text
-   move_uploads_to_files_directory / web01 / move_uploads: succeeded, would_change
-   move_uploads_to_files_directory / web02 / move_uploads: succeeded, would_change
-   move_uploads_to_files_directory / web03 / move_uploads: succeeded, would_change
-   Run 0e84e15e: succeeded
-   3 finished
+   WOULD CHANGE
+
+     move_uploads_to_files_directory  [web01]
+       • move_uploads
+
+     move_uploads_to_files_directory  [web02]
+       • move_uploads
+
+     move_uploads_to_files_directory  [web03]
+       • move_uploads
+
+   RECAP
+
+     web01   succeeded   1 would change   0 failed
+     web02   succeeded   1 would change   0 failed
+     web03   succeeded   1 would change   0 failed
+
+   Run 0e84e15e: succeeded (nodes: 3 finished)
    Saved: /home/you/shop/.mmx/runs/20261115T053006.610880428-0e84e15e481b05c5
    exit code 2
    ```
 
-   **Check:** each server says `would_change`, and the exit code is 2,
+   **Check:** each server appears under `WOULD CHANGE`, and the exit code is 2,
    which for a dryrun means "something would change"
    ([exit codes](preview-and-run-changes.md#exit-codes)). A server that says
-   `skipped, unknown — the shell node task has no dryrun command` has no
+   `(may change) — the shell node task has no dryrun command` has no
    `dryrun` input: add the `dryrun` input as in step 2.
 
 4. **Run the work on one server first.**
@@ -147,10 +160,16 @@ mark the one-time playbook as completed when no server needs the work.
    ```
 
    ```text
-   web01: 1 node task changed (move_uploads). 0 failed.
-   move_uploads_to_files_directory / web01: succeeded
-     move_uploads_to_files_directory / web01 / move_uploads: succeeded, changed
-   Run fec80ec8: succeeded
+   CHANGED
+
+     move_uploads_to_files_directory  [web01]
+       • move_uploads
+
+   RECAP
+
+     web01   succeeded   1 changed   0 failed
+
+   Run fec80ec8: succeeded (nodes: 1 finished)
    ```
 
    **Check:** the run ends with `Run ...: succeeded`. On `web01`,
@@ -168,16 +187,17 @@ mark the one-time playbook as completed when no server needs the work.
    Inventory: example (inventories/example.yml)
 
    2026-11-15_move_uploads_to_files_directory
-     done on 1 of 3 servers
-     still needed on 2 servers: web02, web03
+     ✓ done on 1 of 3 servers
+     • still needed on 2 servers: web02, web03
    exit code 2
    ```
 
    `mmx check-one-time-playbooks` previews each one-time playbook outside
    `completed/` on the servers that the one-time playbook selects. The
    preview changes nothing that the one-time playbook manages. While each
-   preview runs, standard error shows progress lines such as
-   `Inspecting 2026-11-15_move_uploads_to_files_directory: 3 not started`.
+   preview runs on an interactive terminal, standard error shows an in-place
+   spinner that clears before the report; when standard error is redirected,
+   no polling lines are written.
 
    **Check:** `web01` counts as done. Each server is in one of three
    states:
@@ -201,8 +221,9 @@ mark the one-time playbook as completed when no server needs the work.
    ```
 
    **Check:** the run ends with `Run ...: succeeded`. `web02` and `web03`
-   say `succeeded, changed`. `web01` says
-   `skipped, unchanged — node task skipped by a path condition for: /srv/shop/uploads`,
+   appear under `CHANGED`. `web01` counts as `1 skipped` in `RECAP` (with
+   `--show-unchanged`, `web01` says
+   `skipped, unchanged — node task skipped by a path condition for: /srv/shop/uploads`),
    because the move on `web01` is already done. If the run fails on a
    server, go to
    [When the run fails on some servers](#when-the-run-fails-on-some-servers).
@@ -215,7 +236,7 @@ mark the one-time playbook as completed when no server needs the work.
 
    ```text
    2026-11-15_move_uploads_to_files_directory
-     done on all 3 servers
+     ✓ done on all 3 servers
    ```
 
    **Check:** the exit code is 0.
@@ -230,7 +251,7 @@ mark the one-time playbook as completed when no server needs the work.
    Inventory: example (inventories/example.yml)
 
    2026-11-15_move_uploads_to_files_directory
-     done on all 3 servers
+     ✓ done on all 3 servers
 
    Completed: moved one_time_playbooks/2026-11-15_move_uploads_to_files_directory.yml to one_time_playbooks/completed/2026-11-15_move_uploads_to_files_directory.yml.
    ```
@@ -299,20 +320,23 @@ others, as any run can. In this example, `web02` has a file in the way of
 the move, and `web03` is switched off:
 
 ```text
-web01: 1 node task skipped. 0 failed.
-web02: 1 node task failed (move_uploads).
-web03: 1 failed (fleet stage move_uploads_to_files_directory).
-move_uploads_to_files_directory / web01: succeeded
-move_uploads_to_files_directory / web02: failed
-  move_uploads: exit status 1
-move_uploads_to_files_directory / web03: failed
-  SSH 203.0.113.13: exit status 255: ssh: connect to host 203.0.113.13 port 22: Connection timed out
-  move_uploads_to_files_directory / web01 / move_uploads: skipped, unchanged — node task skipped by a path condition for: /srv/shop/uploads
-  move_uploads_to_files_directory / web02 / move_uploads: failed, changed — exit status 1
-    exit code: 1
-    mv: cannot overwrite non-directory '/srv/shop/files' with directory '/srv/shop/uploads'
-Run a861675a: failed
-1 finished · 2 failed
+FAILED
+
+  move_uploads_to_files_directory  [web03]: failed
+    SSH 203.0.113.13: exit status 255: ssh: connect to host 203.0.113.13 port 22: Connection timed out
+
+  move_uploads_to_files_directory  [web02]
+    ✗ move_uploads  (failed, changed) — exit status 1
+        exit code: 1
+        mv: cannot overwrite non-directory '/srv/shop/files' with directory '/srv/shop/uploads'
+
+RECAP
+
+  web01   succeeded   1 skipped   0 failed
+  web02   failed      1 failed
+  web03   failed      1 failed (fleet stage move_uploads_to_files_directory)
+
+Run a861675a: failed (nodes: 1 finished · 2 failed)
 Saved: /home/you/shop/.mmx/runs/20261115T053018.266721649-a861675aada5231d
 Inspect:                mmx results a861675a
 Resume unfinished work: mmx resume a861675a
@@ -325,13 +349,14 @@ Start a new run:        mmx run 2026-11-15_move_uploads_to_files_directory
 
    **Check:** `mmx check-one-time-playbooks` lists the failed servers as
    `still needed`. A server that MMX cannot reach shows as `not known`
-   with the reason:
+   with the reason on its own indented line:
 
    ```text
    2026-11-15_move_uploads_to_files_directory
-     done on 1 of 3 servers
-     still needed on 1 server: web02
-     not known on 1 server: web03 (MMX could not connect: SSH 203.0.113.13: exit status 255: ssh: connect to host 203.0.113.13 port 22: No route to host)
+     ✓ done on 1 of 3 servers
+     • still needed on 1 server: web02
+     ✗ not known on 1 server:
+       web03: MMX could not connect: SSH 203.0.113.13: exit status 255: ssh: connect to host 203.0.113.13 port 22: No route to host
    ```
 
    When `not known` remains after the server is reachable again, the reason
@@ -350,7 +375,7 @@ Start a new run:        mmx run 2026-11-15_move_uploads_to_files_directory
    run instead: `mmx run 2026-11-15_move_uploads_to_files_directory`.
 
    **Check:** the run ends with `Run a861675a: succeeded`, and `web02` and
-   `web03` say `succeeded, changed`.
+   `web03` appear under `CHANGED`.
 
 3. **Check, then complete.** Do steps 7 to 9 of [Steps](#steps).
 
@@ -360,7 +385,9 @@ Until every server is done, `mmx complete-one-time-playbook` prints the
 check, moves nothing, and says why:
 
 ```text
-mmx: one-time playbook 2026-11-15_move_uploads_to_files_directory is not completed and stays in one_time_playbooks/: 1 node still needs the one-time playbook, and the state of 1 server is not known; run the one-time playbook with mmx run 2026-11-15_move_uploads_to_files_directory; mmx results 00eb1fe1 --diff shows what the check found on each server
+mmx: one-time playbook 2026-11-15_move_uploads_to_files_directory is not completed and stays in one_time_playbooks/: 1 node still needs the one-time playbook, and the state of 1 server is not known
+  Run the playbook:   mmx run 2026-11-15_move_uploads_to_files_directory
+  Inspect the check:  mmx results 00eb1fe1 --diff
 ```
 
 The exit code is then 3 when the state of a server is not known, and 2
@@ -382,8 +409,8 @@ playbook selects, is checked like the others.
 
   ```text
   2026-11-15_compress_old_logs
-    done on 3 of 4 servers
-    still needed on 1 server: web04
+    ✓ done on 3 of 4 servers
+    • still needed on 1 server: web04
   ```
 
   If the new server needs the work, run the one-time playbook. If the new
@@ -489,7 +516,8 @@ fleet_stages:
 ```
 
 The run reports
-`succeeded, changed — restarted shop-worker.service once and wrote the marker file /var/lib/mmx/commands_run_once/2026-11-15_restart_shop_worker`.
+`• restart_worker — restarted shop-worker.service once and wrote the marker file /var/lib/mmx/commands_run_once/2026-11-15_restart_shop_worker`
+under `CHANGED`.
 On a server without the service, the check reports `not known` with
 `the dryrun of fleet stage restart_shop_worker could not check node task restart_worker`.
 

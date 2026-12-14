@@ -183,9 +183,9 @@ your own server's address and account.
    mmx run example
    ```
 
-   **Check:** the task says `succeeded, unchanged`. MMX compares what the
-   playbook describes with the server and changes only what differs, so a
-   second run with nothing new changes nothing.
+   **Check:** the output prints `No changes.` and `RECAP` counts `1 unchanged`.
+   MMX compares what the playbook describes with the server and changes only
+   what differs, so a second run with nothing new changes nothing.
 
 Next, write your own playbook: [Write a playbook](how-to/write-a-playbook.md).
 

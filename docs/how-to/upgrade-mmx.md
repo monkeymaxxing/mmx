@@ -135,28 +135,21 @@ Choose your route:
    ```
 
    ```text
-   Run 62c82c34
-   Project: mmx_example   Playbook: set_up_web_servers
-   Inventory: example (2 nodes)   Selected: 2 nodes
-   Output: nodes (change with --output=nodes or --output=summary)
-   Progress: 2 not started
+   Dryrun 62c82c34 — set_up_web_servers (mmx_example)
+   Inventory: example (2 nodes)
    203.0.113.11: setting up MMX through verified SSH
-   Progress: 1 finished · 1 running
-     set_up_nginx / web02: connecting
    203.0.113.12: setting up MMX through verified SSH
-   Progress: 1 finished · 1 running
-     set_up_nginx / web02: running
-   web01: 2 node tasks unchanged. 0 failed.
-   web02: 2 node tasks unchanged. 0 failed.
-   set_up_nginx / web01: succeeded
-   set_up_nginx / web02: succeeded
-     set_up_nginx / web01 / install_nginx: succeeded, unchanged
-     set_up_nginx / web01 / write_home_page: succeeded, unchanged
-     set_up_nginx / web02 / install_nginx: succeeded, unchanged
-     set_up_nginx / web02 / write_home_page: succeeded, unchanged
-   Run 62c82c34: succeeded
-   2 finished
+
+   No changes needed.
+
+   RECAP
+
+     web01   succeeded   2 unchanged   0 failed
+     web02   succeeded   2 unchanged   0 failed
+
+   Run 62c82c34: succeeded (nodes: 2 finished)
    Saved: /home/you/shop/.mmx/runs/20261115T073831.828974051-62c82c3438ad0bc0
+   Show all tasks: mmx results 62c82c34 --show-unchanged
    exit code 0
    ```
 

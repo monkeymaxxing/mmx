@@ -273,9 +273,12 @@ rbenv, or uv.
    directory do not exist yet. Part of the output for `web01`:
 
    ```text
-   set_up_shop_api / web01 / create_shop_account: not_checked, unknown — group shop does not exist yet. The earlier node task install_nodejs would change this node first and may provide what is missing; if the run then succeeds, change nothing.
-   ...
-   set_up_shop_api / web01 / shop_api/changes/install_dependencies: not_checked, unknown — the lock file directory /srv/shop-api does not exist yet; an earlier task, such as a git checkout, may create it. The earlier node task install_nodejs would change this node first and may provide what is missing; if the run then succeeds, change nothing.
+   WOULD CHANGE
+
+     set_up_shop_api  [web01]
+       • create_shop_account  (not checked yet) — group shop does not exist yet. The earlier node task install_nodejs would change this node first and may provide what is missing; if the run then succeeds, change nothing.
+       ...
+       • shop_api/changes/install_dependencies  (not checked yet) — the lock file directory /srv/shop-api does not exist yet; an earlier task, such as a git checkout, may create it. The earlier node task install_nodejs would change this node first and may provide what is missing; if the run then succeeds, change nothing.
    ```
 
    A dryrun installs nothing, so the dryrun cannot check what depends on an
@@ -288,16 +291,18 @@ rbenv, or uv.
    mmx run set_up_shop_api
    ```
 
-   **Check:** each node task says `succeeded`, and the run ends with
-   `Run ...: succeeded` and exit code 0. On a first run, the lines for
-   the installation and the restart read:
+   **Check:** `RECAP` shows `succeeded` on each server, and the run ends
+   with `Run ...: succeeded` and exit code 0. On a first run, the lines for
+   the installation and the restart under `CHANGED` read:
 
    ```text
-   set_up_shop_api / web01 / shop_api/changes/install_dependencies: succeeded, changed — installed: there is no record of an earlier installation
-     {"lock_file":"package-lock.json"}
-   ...
-   set_up_shop_api / web01 / shop_api/activate/restart_shop_api: succeeded, changed — service was not running; started
-   set_up_shop_api / web01 / shop_api/verify/check_shop_api: succeeded, unchanged
+   CHANGED
+
+     set_up_shop_api  [web01]
+       • shop_api/changes/install_dependencies — installed: there is no record of an earlier installation
+           {"lock_file":"package-lock.json"}
+       ...
+       • shop_api/activate/restart_shop_api — service was not running; started
    ```
 
    `service was not running; started` means that MMX started the application for the
@@ -310,10 +315,15 @@ rbenv, or uv.
    ```
 
    ```text
-   run-command / web01 / command: succeeded, changed
-     Shop API on Node.js v20.19.2
-   run-command / web02 / command: succeeded, changed
-     Shop API on Node.js v22.22.1
+   OUTPUT
+
+     run-command  [web01]
+       • command
+           Shop API on Node.js v20.19.2
+
+     run-command  [web02]
+       • command
+           Shop API on Node.js v22.22.1
    ```
 
    Each server runs the Node.js of its own distribution: version 20 on
@@ -325,7 +335,7 @@ rbenv, or uv.
    mmx run set_up_shop_api
    ```
 
-   **Check:** each node task says `unchanged`, and `restart_shop_api`
+   **Check:** the run prints `No changes.`, and `restart_shop_api`
    restarts nothing. The installation is unchanged because nothing that
    the installation depends on changed, as
    [When a lock file module installs again](#when-a-lock-file-module-installs-again)
@@ -343,9 +353,12 @@ rbenv, or uv.
    **Check:** npm installs again, and the application restarts once:
 
    ```text
-   set_up_shop_api / web01 / shop_api/changes/install_dependencies: succeeded, changed — installed: package.json changed since the last installation
-   ...
-   set_up_shop_api / web01 / shop_api/activate/restart_shop_api: succeeded, changed — installed software version changed
+   CHANGED
+
+     set_up_shop_api  [web01]
+       • shop_api/changes/install_dependencies — installed: package.json changed since the last installation
+       ...
+       • shop_api/activate/restart_shop_api — installed software version changed
    ```
 
    If the run stops between the installation and the restart, the next
@@ -486,8 +499,11 @@ package `python3-venv`. With `requirements.txt` holding
 `requests==2.32.5`, the first run reports each package that pip installed:
 
 ```text
-set_up_shop_reports / web01 / install_reports_requirements: succeeded, changed
-  [{"from":null,"name":"certifi","to":"2026.10.23"},{"from":null,"name":"charset-normalizer","to":"3.5.2"},{"from":null,"name":"idna","to":"3.20"},{"from":null,"name":"requests","to":"2.32.5"},{"from":null,"name":"urllib3","to":"2.8.0"}]
+CHANGED
+
+  set_up_shop_reports  [web01]
+    • install_reports_requirements
+        [{"from":null,"name":"certifi","to":"2026.10.23"},{"from":null,"name":"charset-normalizer","to":"3.5.2"},{"from":null,"name":"idna","to":"3.20"},{"from":null,"name":"requests","to":"2.32.5"},{"from":null,"name":"urllib3","to":"2.8.0"}]
 ```
 
 The next run reports `unchanged` with `[]`. A program of the application
@@ -613,17 +629,21 @@ The next run installs Node.js 24, installs the packages again for the
 new runtime, and restarts the application:
 
 ```text
-set_up_shop_api / web01 / install_nodejs: succeeded, changed
-...
-set_up_shop_api / web01 / shop_api/changes/install_dependencies: succeeded, changed — installed: the installer or language runtime version changed since the last installation: now npm 11.19.1, v24.22.0; previously npm 9.2.0, v20.19.2
-...
-set_up_shop_api / web01 / shop_api/activate/restart_shop_api: succeeded, changed — service definition changed
+CHANGED
+
+  set_up_shop_api  [web01]
+    • install_nodejs
+    ...
+    • shop_api/changes/install_dependencies — installed: the installer or language runtime version changed since the last installation: now npm 11.19.1, v24.22.0; previously npm 9.2.0, v20.19.2
+    ...
+    • shop_api/activate/restart_shop_api — service definition changed
 ```
 
 `mmx run-command --nodes web_servers -- curl -s http://127.0.0.1:3000/`
 then prints `Shop API on Node.js v24.22.0` for both servers. The next run
-reports `install_nodejs: skipped, unchanged — node task skipped
-by a path condition for: /opt/nvm/versions/node/v24.22.0/bin/node`.
+prints `No changes.` and counts `install_nodejs` as `skipped` in `RECAP`
+(with `--show-unchanged`: `node task skipped by a path condition for:
+/opt/nvm/versions/node/v24.22.0/bin/node`).
 
 ### Ruby with rbenv
 
@@ -773,8 +793,8 @@ fleet_stages:
 With `environment.yml` listing `python=3.13` and `pandas` from the
 `conda-forge` channel, the first run downloaded the 124 MB installer,
 installed Miniforge, and created the environment in about 17 seconds on
-each server. The next run reports `download_miniforge_installer:
-succeeded, unchanged` and skips the other two `shell` node tasks.
+each server. The next run prints `No changes.`, counting `download_miniforge_installer`
+as unchanged and the other two `shell` node tasks as skipped in `RECAP`.
 `mmx run-command --nodes web_servers -- "/srv/analysis/env/bin/python -c 'import pandas; print(pandas.__version__)'"`
 then prints `3.1.1` for each server.
 

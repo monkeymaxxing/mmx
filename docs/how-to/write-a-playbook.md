@@ -235,19 +235,33 @@ page answers.
    On a server without nginx, the output looks like this:
 
    ```text
-   set_up_nginx / web01 / install_nginx: succeeded, would_change
-     [{"name":"nginx-common","to":"1.26.3-3+deb13u10"},{"name":"nginx","to":"1.26.3-3+deb13u10"}]
-   set_up_nginx / web01 / create_site_directory: succeeded, would_change
-   ...
-   set_up_nginx / web01 / write_home_page: would create "/srv/shop/public/index.html"
-   set_up_nginx / web01 / shop_site/changes/write_site_file: not_checked, unknown — the parent directory /etc/nginx/conf.d does not exist; create it with an earlier directory node task. The earlier node task install_nginx would change this node first and may provide what is missing; if the run then succeeds, change nothing.
-   set_up_nginx / web01 / shop_site/activate/reload_nginx: skipped, unknown — service state can be checked after the node task block's proposed changes are applied
-   set_up_nginx / web01 / shop_site/verify/check_home_page: not_checked, unchanged — Get "http://127.0.0.1:8080/": dial tcp 127.0.0.1:8080: connect: connection refused
+   WOULD CHANGE
+
+     set_up_nginx  [web01]
+       • install_nginx
+           [{"name":"nginx-common","to":"1.26.3-3+deb13u10"},{"name":"nginx","to":"1.26.3-3+deb13u10"}]
+       • create_site_directory
+       ...
+       • write_home_page
+           would create "/srv/shop/public/index.html"
+             absent -> 14 bytes, permissions_mode 0644, uid 0, gid 0
+       • shop_site/changes/write_site_file  (not checked yet) — the parent directory /etc/nginx/conf.d does not exist; create it with an earlier directory node task. The earlier node task install_nginx would change this node first and may provide what is missing; if the run then succeeds, change nothing.
+       • shop_site/activate/reload_nginx  (may change) — service state can be checked after the node task block's proposed changes are applied
+       • shop_site/verify/check_home_page  (not checked yet) — Get "http://127.0.0.1:8080/": dial tcp 127.0.0.1:8080: connect: connection refused
+
+   RECAP
+
+     web01   succeeded   3 would change   1 may change   2 not checked yet   0 failed
+
+   Note: "not checked yet" tasks usually check what earlier node tasks install or create; mmx run checks them for real.
+
+   Run ...: succeeded (nodes: 1 finished)
    exit code 3
    ```
 
    **Check:** `install_nginx`, `create_site_directory`, and `write_home_page`
-   say `would_change`. The site file and the check say `not_checked`, and
+   appear under `WOULD CHANGE`. The site file and the check say
+   `(not checked yet)`, and
    the exit code is 3, while the last lines still say `Run ...: succeeded`:
    the dryrun worked, and exit code 3 says that some work could not be
    checked. That is expected here: the nginx package creates
@@ -262,10 +276,11 @@ page answers.
    mmx run set_up_web_servers
    ```
 
-   **Check:** every node task says `succeeded`, the site file says
+   **Check:** `RECAP` shows `succeeded` and `0 failed`, the site file says
    `created "/etc/nginx/conf.d/shop.conf"`, and the run ends with
    `Run ...: succeeded` and exit code 0. On a first run, `reload_nginx` says
-   `succeeded, changed — service was not running; started`, because MMX installs a
+   `• shop_site/activate/reload_nginx — service was not running; started`,
+   because MMX installs a
    package without starting its services, so MMX started nginx instead of
    reloading it
    ([Reload or restart](change-a-configuration-and-reload-its-service.md#reload-or-restart)
@@ -279,8 +294,8 @@ page answers.
    mmx run set_up_web_servers
    ```
 
-   **Check:** every node task says `unchanged`, and `check_home_page`
-   still says `succeeded`.
+   **Check:** the run prints `No changes.` and `RECAP` shows `6 unchanged`
+   and `0 failed`.
 
 ## If something is different
 

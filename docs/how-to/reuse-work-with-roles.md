@@ -196,31 +196,28 @@ your numbers may differ from the numbers on this page.
    echo "exit code $?"
    ```
 
-   **Check:** every node task says `unchanged`, and the exit code is 0.
+   **Check:** the dryrun prints `No changes needed.`, `RECAP` counts
+   `6 unchanged`, and the exit code is 0.
    The role writes the same files that the playbook wrote before, so
-   moving work into a role changes nothing on the servers. The output
-   names each node task with the role call's ID first:
+   moving work into a role changes nothing on the servers. With
+   `--show-unchanged`, the output names each node task with the role
+   call's ID first:
 
    ```text
-   web01: 6 node tasks unchanged. 0 failed.
-   set_up_nginx / web01: succeeded
-     set_up_nginx / web01 / shop_website/install_nginx: succeeded, unchanged
-     set_up_nginx / web01 / shop_website/create_site_directory: succeeded, unchanged
-     set_up_nginx / web01 / shop_website/create_site_directory: directory "/srv/shop/public"
-       checked 1 directories and 0 files; 0 metadata updates
-     set_up_nginx / web01 / shop_website/write_home_page: succeeded, unchanged
-     set_up_nginx / web01 / shop_website/shop_site/changes/write_site_file: succeeded, unchanged
-     set_up_nginx / web01 / shop_website/shop_site/activate/reload_nginx: succeeded, unchanged
-     set_up_nginx / web01 / shop_website/shop_site/verify/check_home_page: succeeded, unchanged
-     set_up_nginx / web01 / shop_website/shop_site: succeeded, unchanged
-     set_up_nginx / web01 / shop_website: succeeded, unchanged
-   Run b72f70dd: succeeded
+   No changes needed.
+
+   RECAP
+
+     web01   succeeded   6 unchanged   0 failed
+
+   Run b72f70dd: succeeded (nodes: 1 finished)
    ```
 
-   If a node task says `would_change`, the role's file differs from the
-   old playbook's file. `mmx dryrun set_up_web_servers --diff` shows the
-   difference. A role call without an `id` uses the role's name in the
-   output.
+   If a node task appears under `WOULD CHANGE`, its path starts with the
+   role call's ID (such as `shop_website/write_home_page`) and shows where
+   the role's file differs from the old playbook's file.
+   `mmx dryrun set_up_web_servers --diff` shows the difference. A role call
+   without an `id` uses the role's name in the output.
 
 6. **Give the role the port from a variable.** A role reads no variable
    of the project, the inventory, a group, a node, or the command line, so
@@ -341,18 +338,21 @@ add `web03`, an Ubuntu 26.04 server at `203.0.113.13`.
    mmx run set_up_web_servers
    ```
 
-   **Check:** on every server, `install_nginx_with_dnf` says
-   `skipped, unchanged — when is false`, because Debian and Ubuntu use
+   **Check:** on every server, `install_nginx_with_dnf` is counted as
+   `1 skipped` in `RECAP` (`when is false`), because Debian and Ubuntu use
    apt. On `web03`, the first run installs nginx:
 
    ```text
-     set_up_nginx / web03 / shop_website/install_nginx_with_apt: succeeded, changed
-       [{"name":"nginx-common","to":"1.28.3-2ubuntu1.12"},{"name":"nginx","to":"1.28.3-2ubuntu1.12"}]
-     set_up_nginx / web03 / shop_website/install_nginx_with_dnf: skipped, unchanged — when is false
+   CHANGED
+
+     set_up_nginx  [web03]
+       • shop_website/install_nginx_with_apt
+           [{"name":"nginx-common","to":"1.28.3-2ubuntu1.12"},{"name":"nginx","to":"1.28.3-2ubuntu1.12"}]
    ```
 
    On the first run on `web03`, `reload_nginx` says
-   `succeeded, changed — service was not running; started`, because MMX installs a
+   `• shop_website/shop_site/activate/reload_nginx — service was not running; started`,
+   because MMX installs a
    package without starting its services, so MMX starts nginx
    ([Reload or restart](change-a-configuration-and-reload-its-service.md#reload-or-restart)).
    On `web01`

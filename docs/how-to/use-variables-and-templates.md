@@ -159,14 +159,17 @@ your numbers may differ from the numbers on this page.
    server, each with the server's own name:
 
    ```text
-     set_up_nginx / web01 / write_home_page: succeeded, changed
-     set_up_nginx / web01 / write_home_page: updated "/srv/shop/public/index.html"
-       14 bytes, permissions_mode 0644, uid 0, gid 0 -> 38 bytes, permissions_mode 0644, uid 0, gid 0
-       --- before
-       +++ after
-       @@ -1,1 +1,2 @@
-        <h1>Shop</h1>
-       +<p>Served by web01.</p>
+   CHANGED
+
+     set_up_nginx  [web01]
+       • write_home_page
+           updated "/srv/shop/public/index.html"
+             14 bytes, permissions_mode 0644, uid 0, gid 0 -> 38 bytes, permissions_mode 0644, uid 0, gid 0
+             --- before
+             +++ after
+             @@ -1,1 +1,2 @@
+              <h1>Shop</h1>
+             +<p>Served by web01.</p>
    ```
 
    The run ends with `Run ...: succeeded` and exit code 0. `check_home_page`
@@ -235,32 +238,38 @@ your numbers may differ from the numbers on this page.
    the template replaces it:
 
    ```text
-     set_up_cache / web01 / shop_cache/changes/write_memcached_config: would update "/etc/memcached.conf"
-       41 bytes, permissions_mode 0644, uid 0, gid 0 -> 97 bytes, permissions_mode 0644, uid 0, gid 0
-       --- before
-       +++ after
-       @@ -1,4 +1,6 @@
-       --m 128
-       +# memcached settings, sized for this server by MMX
-       +-m 512
-       +-t 2
-        -p 11211
-        -u memcache
-        -l 127.0.0.1
-     set_up_cache / web01 / shop_cache/activate/restart_memcached: succeeded, would_change — tracked input /etc/memcached.conf changed after the service last started or reloaded
-     ...
-     set_up_cache / web02 / shop_cache/changes/write_memcached_config: would update "/etc/memcached.conf"
-       41 bytes, permissions_mode 0644, uid 0, gid 0 -> 98 bytes, permissions_mode 0644, uid 0, gid 0
-       --- before
-       +++ after
-       @@ -1,4 +1,6 @@
-       --m 128
-       +# memcached settings, sized for this server by MMX
-       +-m 1024
-       +-t 4
-        -p 11211
-        -u memcache
-        -l 127.0.0.1
+   WOULD CHANGE
+
+     set_up_cache  [web01]
+       • shop_cache/changes/write_memcached_config
+           would update "/etc/memcached.conf"
+             41 bytes, permissions_mode 0644, uid 0, gid 0 -> 97 bytes, permissions_mode 0644, uid 0, gid 0
+             --- before
+             +++ after
+             @@ -1,4 +1,6 @@
+             --m 128
+             +# memcached settings, sized for this server by MMX
+             +-m 512
+             +-t 2
+              -p 11211
+              -u memcache
+              -l 127.0.0.1
+       • shop_cache/activate/restart_memcached — tracked input /etc/memcached.conf changed after the service last started or reloaded
+
+     set_up_cache  [web02]
+       • shop_cache/changes/write_memcached_config
+           would update "/etc/memcached.conf"
+             41 bytes, permissions_mode 0644, uid 0, gid 0 -> 98 bytes, permissions_mode 0644, uid 0, gid 0
+             --- before
+             +++ after
+             @@ -1,4 +1,6 @@
+             --m 128
+             +# memcached settings, sized for this server by MMX
+             +-m 1024
+             +-t 4
+              -p 11211
+              -u memcache
+              -l 127.0.0.1
    ```
 
    Then run the fleet stage:
@@ -282,18 +291,22 @@ your numbers may differ from the numbers on this page.
    again. Here `web01` went from 2048 MiB to 4096 MiB:
 
    ```text
-     set_up_cache / web01 / shop_cache/changes/write_memcached_config: updated "/etc/memcached.conf"
-       97 bytes, permissions_mode 0644, uid 0, gid 0 -> 98 bytes, permissions_mode 0644, uid 0, gid 0
-       --- before
-       +++ after
-       @@ -1,5 +1,5 @@
-        # memcached settings, sized for this server by MMX
-       --m 512
-       +-m 1024
-        -t 2
-        -p 11211
-        -u memcache
-     set_up_cache / web01 / shop_cache/activate/restart_memcached: succeeded, changed — tracked input /etc/memcached.conf changed after the service last started or reloaded
+   CHANGED
+
+     set_up_cache  [web01]
+       • shop_cache/changes/write_memcached_config
+           updated "/etc/memcached.conf"
+             97 bytes, permissions_mode 0644, uid 0, gid 0 -> 98 bytes, permissions_mode 0644, uid 0, gid 0
+             --- before
+             +++ after
+             @@ -1,5 +1,5 @@
+              # memcached settings, sized for this server by MMX
+             --m 512
+             +-m 1024
+              -t 2
+              -p 11211
+              -u memcache
+       • shop_cache/activate/restart_memcached — tracked input /etc/memcached.conf changed after the service last started or reloaded
    ```
 
 4. **Take the release version from the command line.** A value that

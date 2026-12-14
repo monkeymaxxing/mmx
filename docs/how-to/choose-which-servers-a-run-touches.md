@@ -130,9 +130,8 @@ called a canary, is a run with `--limit` followed by a run without it.
    mmx dryrun set_up_web_servers --limit web01,web02
    ```
 
-   **Check:** the header line shows the limit and the number of servers it
-   selected, such as
-   `Inventory: example (5 nodes)   Limit: web01,web02   Selected: 2 nodes`.
+   **Check:** the header line shows the inventory and limit, such as
+   `Inventory: example (5 nodes)  |  Limit: web01,web02`.
    [Preview and run changes](preview-and-run-changes.md#what-the-results-mean)
    explains the results.
 
@@ -143,8 +142,9 @@ called a canary, is a run with `--limit` followed by a run without it.
    ```
 
    **Check:** the same header line, and the run ends with
-   `Run ...: succeeded`. A fleet stage that the limit leaves without any
-   node is reported as `not selected — left out by the limit`.
+   `Run ...: succeeded`. With `--show-unchanged`, a fleet stage that the
+   limit leaves without any node is listed as
+   `not selected — left out by the limit`.
 
 4. **Run on the rest.** When the servers you chose work as you expect,
    run without `--limit`:
@@ -203,7 +203,7 @@ reach.
    here `example`.
 
    **Check:** the run's header line names the inventory, such as
-   `Inventory: staging (1 node)   Selected: 1 node`.
+   `Inventory: staging (1 node)`.
 
 ## Leave some servers out of a fleet stage
 
@@ -361,14 +361,24 @@ commas, and works with `nodes`, `explain`, `dryrun`, and `run`.
    `Run ...: succeeded`:
 
    ```text
-   Inventory: example (5 nodes)   Only fleet stages: set_up_load_balancer   Selected: 1 node
-   ...
-   set_up_load_balancer / lb01: succeeded
-     set_up_load_balancer / lb01 / install_haproxy: succeeded, changed
-     ...
-     turn_on_security_updates: not selected — left out by --only-fleet-stages
-   Run b8aff5c7: succeeded
+   Run b8aff5c7 — set_up_all_servers (mmx_example)
+   Inventory: example (5 nodes)  |  Only fleet stages: set_up_load_balancer
+
+   CHANGED
+
+     set_up_load_balancer  [lb01]
+       • install_haproxy
+       ...
+
+   RECAP
+
+     lb01   succeeded   1 changed   0 failed
+
+   Run b8aff5c7: succeeded (nodes: 1 finished)
    ```
+
+   Pass `--show-unchanged` to also list left-out fleet stages, such as
+   `turn_on_security_updates: not selected — left out by --only-fleet-stages`.
 
 How the option works:
 

@@ -183,11 +183,11 @@ trusts.
 
    ```text
    sudo password for barbara@127.0.0.1:22:
-   Progress: 1 running
-     turn_on_security_updates / controller_machine: connecting
-   ...
-   turn_on_security_updates / controller_machine: succeeded
-     turn_on_security_updates / controller_machine / install_unattended_upgrades: succeeded, would_change
+
+   WOULD CHANGE
+
+     turn_on_security_updates  [controller_machine]
+       • install_unattended_upgrades
    ```
 
    A coding agent cannot type the password. The dryrun then fails with
@@ -196,8 +196,8 @@ trusts.
    [Passwords for automation](connect-to-your-servers.md#passwords-for-automation).
    `root`, or an account whose `sudo` needs no password, gets no question.
 
-   **Check:** `install_unattended_upgrades` says `would_change`, and the
-   exit code is 2, which for a dryrun means "something would change"
+   **Check:** `install_unattended_upgrades` appears under `WOULD CHANGE`,
+   and the exit code is 2, which for a dryrun means "something would change"
    ([exit codes](preview-and-run-changes.md#exit-codes)).
 
 7. **Run the playbook on every node.**
@@ -207,11 +207,13 @@ trusts.
    ```
 
    **Check:** the run ends with `Run ...: succeeded` and exit code 0, and
-   both nodes say `succeeded`:
+   both nodes say `succeeded` in `RECAP`:
 
    ```text
-   turn_on_security_updates / controller_machine: succeeded
-   turn_on_security_updates / web01: succeeded
+   RECAP
+
+     controller_machine   succeeded   1 changed   0 failed
+     web01                succeeded   1 changed   0 failed
    ```
 
    This first run sets up MMX's HTTPS service on the controller machine
@@ -278,15 +280,23 @@ fleet_stages:
 `mmx run patch` reports:
 
 ```text
-controller_machine: 1 failed (fleet stage patch_and_reboot).
-web01: 1 node task changed (reboot_when_an_update_asks). 1 unchanged. 0 failed.
-patch_and_reboot / controller_machine: failed
-  MMX does not reboot the controller machine, the machine where this mmx command runs. Run the playbook from another machine, or reboot this machine by hand after MMX finishes.
-patch_and_reboot / web01: succeeded
-  patch_and_reboot / web01 / upgrade_packages: succeeded, unchanged
-  patch_and_reboot / web01 / reboot_when_an_update_asks: succeeded, changed
-    {"boot_id_after":"c7105a3d-9205-4248-a51e-168ec4f0eebc","boot_id_before":"1e536279-cd9a-482d-8360-0364ccfa8043"}
-Run ed3d6667: failed
+FAILED
+
+  patch_and_reboot  [controller_machine]: failed
+    MMX does not reboot the controller machine, the machine where this mmx command runs. Run the playbook from another machine, or reboot this machine by hand after MMX finishes.
+
+CHANGED
+
+  patch_and_reboot  [web01]
+    • reboot_when_an_update_asks
+        {"boot_id_after":"c7105a3d-9205-4248-a51e-168ec4f0eebc","boot_id_before":"1e536279-cd9a-482d-8360-0364ccfa8043"}
+
+RECAP
+
+  controller_machine   failed      1 failed (fleet stage patch_and_reboot)
+  web01                succeeded   1 changed   1 unchanged   0 failed
+
+Run ed3d6667: failed (nodes: 1 finished · 1 failed)
 ```
 
 Read the result this way:

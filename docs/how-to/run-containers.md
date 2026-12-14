@@ -207,9 +207,11 @@ stays visible.
    **Check:** the server prints the Compose version:
 
    ```text
-   run-command / app01: succeeded
-     run-command / app01 / command: succeeded, changed
-       Docker Compose version v5.7.1
+   OUTPUT
+
+     run-command  [app01]
+       • command
+           Docker Compose version v5.7.1
    ```
 
    `docker_compose_project` needs Docker Compose 2.26.1 or newer. If the
@@ -342,19 +344,23 @@ Compose create the containers from it. The example runs two services:
    ```
 
    ```text
-   app01: 3 node tasks changed (shop_containers/changes/create_project_directory, shop_containers/changes/write_compose_file, shop_containers/activate/start_containers). 1 unchanged. 0 failed.
-   run_shop / app01: succeeded
-     run_shop / app01 / shop_containers/changes/create_project_directory: succeeded, changed
-     run_shop / app01 / shop_containers/changes/create_project_directory: directory "/opt/shop"
-       checked 1 directories and 0 files; 1 metadata updates
-     run_shop / app01 / shop_containers/changes/write_compose_file: succeeded, changed
-     run_shop / app01 / shop_containers/changes/write_compose_file: created "/opt/shop/compose.yaml"
-       absent -> 371 bytes, permissions_mode 0644, uid 0, gid 0
-     run_shop / app01 / shop_containers/activate/start_containers: succeeded, changed
-       {"images":[{"image":"nginx:1.27.3","image_id":"sha256:bc2f6a7c8ddbccf55bdb19659ce3b0a92ca6559e86d42677a5a02ef6bda2fcef","previous_image_id":null},{"image":"redis:7.4.1","image_id":"sha256:bb142a9c18ac18a16713c1491d779697b4e107c22a97266616099d288237ef47","previous_image_id":null}],"services":[{"action":"created","name":"cache"},{"action":"created","name":"web"}]}
-     run_shop / app01 / shop_containers/verify/wait_until_healthy: succeeded, unchanged — each of the 2 containers of the Compose project in /opt/shop is healthy or, without a health check, runs or has completed
-     run_shop / app01 / shop_containers: succeeded, changed
-   Run 295ab55f: succeeded
+   CHANGED
+
+     run_shop  [app01]
+       • shop_containers/changes/create_project_directory
+           directory "/opt/shop"
+             checked 1 directories and 0 files; 1 metadata updates
+       • shop_containers/changes/write_compose_file
+           created "/opt/shop/compose.yaml"
+             absent -> 371 bytes, permissions_mode 0644, uid 0, gid 0
+       • shop_containers/activate/start_containers
+           {"images":[{"image":"nginx:1.27.3","image_id":"sha256:bc2f6a7c8ddbccf55bdb19659ce3b0a92ca6559e86d42677a5a02ef6bda2fcef","previous_image_id":null},{"image":"redis:7.4.1","image_id":"sha256:bb142a9c18ac18a16713c1491d779697b4e107c22a97266616099d288237ef47","previous_image_id":null}],"services":[{"action":"created","name":"cache"},{"action":"created","name":"web"}]}
+
+   RECAP
+
+     app01   succeeded   3 changed   1 unchanged   0 failed
+
+   Run 295ab55f: succeeded (nodes: 1 finished)
    ```
 
    The line below `start_containers` is the node task's result. `services`
@@ -362,8 +368,9 @@ Compose create the containers from it. The example runs two services:
    each image that the run pulled. `previous_image_id` is `null` because
    the node did not have the image before.
 
-   **Check:** both services say `created`, `wait_until_healthy` says
-   `succeeded`, and the run ends with `Run ...: succeeded` and exit code 0.
+   **Check:** both services say `created`, `wait_until_healthy` is counted
+   as `1 unchanged` in `RECAP`, and the run ends with `Run ...: succeeded`
+   and exit code 0.
 
 4. **Check the containers on the server.**
 
@@ -375,10 +382,13 @@ Compose create the containers from it. The example runs two services:
    say `healthy`:
 
    ```text
-     run-command / app01 / command: succeeded, changed
-       <title>Welcome to nginx!</title>
-       cache: Up 7 seconds (healthy)
-       web: Up 8 seconds (healthy)
+   OUTPUT
+
+     run-command  [app01]
+       • command
+           <title>Welcome to nginx!</title>
+           cache: Up 7 seconds (healthy)
+           web: Up 8 seconds (healthy)
    ```
 
 5. **Run it again.**
@@ -387,12 +397,16 @@ Compose create the containers from it. The example runs two services:
    mmx run run_shop
    ```
 
-   **Check:** every node task says `unchanged`, and `start_containers`
-   lists both services as unchanged:
+   **Check:** the run prints `No changes.` and `RECAP` shows `4 unchanged`.
+   `mmx results --show-unchanged` shows `start_containers` with both
+   services unchanged:
 
    ```text
-     run_shop / app01 / shop_containers/activate/start_containers: succeeded, unchanged
-       {"images":[],"services":[{"action":"unchanged","name":"cache"},{"action":"unchanged","name":"web"}]}
+   UNCHANGED / SKIPPED
+
+     run_shop  [app01]
+       · shop_containers/activate/start_containers  (succeeded, unchanged)
+           {"images":[],"services":[{"action":"unchanged","name":"cache"},{"action":"unchanged","name":"web"}]}
    ```
 
 ## Deploy a new image version
@@ -418,22 +432,25 @@ then pulls the new image and recreates the containers of that service only.
    ```
 
    ```text
-     run_shop / app01 / shop_containers/changes/write_compose_file: succeeded, would_change
-       check_new_file: succeeded
-     run_shop / app01 / shop_containers/changes/write_compose_file: would update "/opt/shop/compose.yaml"
-       371 bytes, permissions_mode 0644, uid 0, gid 0 -> 371 bytes, permissions_mode 0644, uid 0, gid 0
-       --- before
-       +++ after
-       @@ -1,6 +1,6 @@
-        services:
-          web:
-       -    image: nginx:1.27.3
-       +    image: nginx:1.27.4
-            restart: unless-stopped
-            ports: ["127.0.0.1:8080:80"]
-            healthcheck:
-     run_shop / app01 / shop_containers/activate/start_containers: succeeded, would_change — an earlier node task of this dryrun would change a file of this Compose project or of this node task block; MMX can compare the services with the containers only once the files are installed
-       {"images":[],"services":[{"action":"would_change","name":"cache","reason":"an earlier node task of this dryrun would change a file of this Compose project or of this node task block"},{"action":"would_change","name":"web","reason":"an earlier node task of this dryrun would change a file of this Compose project or of this node task block"}]}
+   WOULD CHANGE
+
+     run_shop  [app01]
+       • shop_containers/changes/write_compose_file
+           check_new_file: succeeded
+           would update "/opt/shop/compose.yaml"
+             371 bytes, permissions_mode 0644, uid 0, gid 0 -> 371 bytes, permissions_mode 0644, uid 0, gid 0
+             --- before
+             +++ after
+             @@ -1,6 +1,6 @@
+              services:
+                web:
+             -    image: nginx:1.27.3
+             +    image: nginx:1.27.4
+                  restart: unless-stopped
+                  ports: ["127.0.0.1:8080:80"]
+                  healthcheck:
+       • shop_containers/activate/start_containers — an earlier node task of this dryrun would change a file of this Compose project or of this node task block; MMX can compare the services with the containers only once the files are installed
+           {"images":[],"services":[{"action":"would_change","name":"cache","reason":"an earlier node task of this dryrun would change a file of this Compose project or of this node task block"},{"action":"would_change","name":"web","reason":"an earlier node task of this dryrun would change a file of this Compose project or of this node task block"}]}
    ...
    exit code 2
    ```
@@ -454,9 +471,11 @@ then pulls the new image and recreates the containers of that service only.
    left `cache` alone:
 
    ```text
-     run_shop / app01 / shop_containers/activate/start_containers: succeeded, changed
-       {"images":[{"image":"nginx:1.27.4","image_id":"sha256:09369da6b10306312cd908661320086bf87fbae1b6b0c49a1f50ba531fef2eab","previous_image_id":null}],"services":[{"action":"unchanged","name":"cache"},{"action":"recreated","name":"web"}]}
-     run_shop / app01 / shop_containers/verify/wait_until_healthy: succeeded, unchanged — each of the 2 containers of the Compose project in /opt/shop is healthy or, without a health check, runs or has completed
+   CHANGED
+
+     run_shop  [app01]
+       • shop_containers/activate/start_containers
+           {"images":[{"image":"nginx:1.27.4","image_id":"sha256:09369da6b10306312cd908661320086bf87fbae1b6b0c49a1f50ba531fef2eab","previous_image_id":null}],"services":[{"action":"unchanged","name":"cache"},{"action":"recreated","name":"web"}]}
    ```
 
 A tag such as `1.27.4` names one version by convention only, because its
@@ -541,36 +560,40 @@ the shop's job queue.
    ```
 
    ```text
-   app01: 3 node tasks changed (shop_queue/changes/pull_queue_image, shop_queue/changes/write_queue_unit, shop_queue/activate/start_queue). 1 unchanged. 0 failed.
-   run_shop_queue / app01: succeeded
-     run_shop_queue / app01 / shop_queue/changes/pull_queue_image: succeeded, changed
-       {"image_id":"sha256:fbdbaea47b9ae4ecc2082ecdb4e1cea81e32176ffb1dcf643d422ad07427e5d9","previous_image_id":null}
-     run_shop_queue / app01 / shop_queue/changes/write_queue_unit: succeeded, changed
-     run_shop_queue / app01 / shop_queue/changes/write_queue_unit: created "/etc/systemd/system/shop-queue.service"
-       absent -> 359 bytes, permissions_mode 0644, uid 0, gid 0
-     run_shop_queue / app01 / shop_queue/activate/start_queue: succeeded, changed — service was not running; started
-     run_shop_queue / app01 / shop_queue/verify/wait_for_queue_port: succeeded, unchanged — TCP port 127.0.0.1:6379 accepts connections
-     run_shop_queue / app01 / shop_queue: succeeded, changed
-   Run 194044d3: succeeded
+   CHANGED
+
+     run_shop_queue  [app01]
+       • shop_queue/changes/pull_queue_image
+           {"image_id":"sha256:fbdbaea47b9ae4ecc2082ecdb4e1cea81e32176ffb1dcf643d422ad07427e5d9","previous_image_id":null}
+       • shop_queue/changes/write_queue_unit
+           created "/etc/systemd/system/shop-queue.service"
+             absent -> 359 bytes, permissions_mode 0644, uid 0, gid 0
+       • shop_queue/activate/start_queue — service was not running; started
+
+   RECAP
+
+     app01   succeeded   3 changed   1 unchanged   0 failed
+
+   Run 194044d3: succeeded (nodes: 1 finished)
    ```
 
-   **Check:** every node task says `succeeded`, and the run ends with exit
+   **Check:** `RECAP` shows `succeeded` and the run ends with exit
    code 0. Then ask Redis inside the container:
 
    ```sh
    mmx run-command --nodes app01 -- docker exec shop-queue redis-cli ping
    ```
 
-   The server prints `PONG`. A second `mmx run run_shop_queue` says
-   `unchanged` for every node task.
+   The server prints `PONG`. A second `mmx run run_shop_queue` prints
+   `No changes.` with `4 unchanged` in `RECAP`.
 
 4. **Deploy a new version.** Change `redis:7.4.2` to `redis:7.4.3` in both
    places: in `pull_queue_image` and in the `ExecStart` line. Then run
    `mmx run run_shop_queue`.
 
    **Check:** the run pulls the new image, updates the unit file, and
-   restarts the service: `start_queue` says `succeeded, changed — service
-   definition changed`.
+   restarts the service: under `CHANGED`, `start_queue` says
+   `• shop_queue/activate/start_queue — service definition changed`.
 
 ## Pull from a private registry
 
@@ -671,8 +694,11 @@ registry's user name is `deploy`.
    `web`:
 
    ```text
-     run_shop / app01 / shop_containers/activate/start_containers: succeeded, changed
-       {"images":[{"image":"registry.example.com/shop/web:2.4","image_id":"sha256:6d288bade923701eca55468516a1c360ca8fcc8b3e8b54433f19aa74ed80df55","previous_image_id":null}],"services":[{"action":"unchanged","name":"cache"},{"action":"recreated","name":"web"}]}
+   CHANGED
+
+     run_shop  [app01]
+       • shop_containers/activate/start_containers
+           {"images":[{"image":"registry.example.com/shop/web:2.4","image_id":"sha256:6d288bade923701eca55468516a1c360ca8fcc8b3e8b54433f19aa74ed80df55","previous_image_id":null}],"services":[{"action":"unchanged","name":"cache"},{"action":"recreated","name":"web"}]}
    ```
 
    `mmx run-command --nodes app01 -- curl --silent http://127.0.0.1:8080/`
@@ -724,8 +750,11 @@ node's and recreates the containers of that image.
    ```
 
    ```text
-     run_shop / app01 / shop_containers/activate/start_containers: succeeded, would_change
-       {"images":[{"image":"registry.example.com/shop/web:2.4","image_id":"sha256:8f23c9f320f7ff1a37c280b0a394889d8287e6bb94a3ae9821a32ec42a87610a","previous_image_id":"sha256:6d288bade923701eca55468516a1c360ca8fcc8b3e8b54433f19aa74ed80df55"}],"services":[{"action":"unchanged","name":"cache"},{"action":"would_recreate","name":"web","reason":"the image differs: the registry names another image for registry.example.com/shop/web:2.4 now"}]}
+   WOULD CHANGE
+
+     run_shop  [app01]
+       • shop_containers/activate/start_containers
+           {"images":[{"image":"registry.example.com/shop/web:2.4","image_id":"sha256:8f23c9f320f7ff1a37c280b0a394889d8287e6bb94a3ae9821a32ec42a87610a","previous_image_id":"sha256:6d288bade923701eca55468516a1c360ca8fcc8b3e8b54433f19aa74ed80df55"}],"services":[{"action":"unchanged","name":"cache"},{"action":"would_recreate","name":"web","reason":"the image differs: the registry names another image for registry.example.com/shop/web:2.4 now"}]}
    ...
    exit code 2
    ```
@@ -745,11 +774,14 @@ node's and recreates the containers of that image.
    image IDs:
 
    ```text
-     run_shop / app01 / shop_containers/activate/start_containers: succeeded, changed
-       {"images":[{"image":"registry.example.com/shop/web:2.4","image_id":"sha256:8f23c9f320f7ff1a37c280b0a394889d8287e6bb94a3ae9821a32ec42a87610a","previous_image_id":"sha256:6d288bade923701eca55468516a1c360ca8fcc8b3e8b54433f19aa74ed80df55"}],"services":[{"action":"unchanged","name":"cache"},{"action":"recreated","name":"web"}]}
+   CHANGED
+
+     run_shop  [app01]
+       • shop_containers/activate/start_containers
+           {"images":[{"image":"registry.example.com/shop/web:2.4","image_id":"sha256:8f23c9f320f7ff1a37c280b0a394889d8287e6bb94a3ae9821a32ec42a87610a","previous_image_id":"sha256:6d288bade923701eca55468516a1c360ca8fcc8b3e8b54433f19aa74ed80df55"}],"services":[{"action":"unchanged","name":"cache"},{"action":"recreated","name":"web"}]}
    ```
 
-   A second `mmx run run_shop` says `unchanged`, because the project and
+   A second `mmx run run_shop` prints `No changes.`, because the project and
    the registry have not changed.
 
 After the three routes above, `playbooks/run_shop.yml` has the two

@@ -165,10 +165,13 @@ through a playbook that you run, so the list of keys is in Git too.
    ```
 
    ```text
-     give_team_ssh_access / web01 / add_team_keys: succeeded, changed
-       {"added":["ssh-ed25519 SHA256:r6t0W7VuI3e5IPc/RZ7U0xbp139nmFA+faGdY5clV7o barbara@laptop"]}
-     give_team_ssh_access / web01 / add_team_keys: updated "/root/.ssh/authorized_keys"
-       103 bytes, permissions_mode 0600, uid 0, gid 0 -> 199 bytes, permissions_mode 0600, uid 0, gid 0
+   CHANGED
+
+     give_team_ssh_access  [web01]
+       • add_team_keys
+           {"added":["ssh-ed25519 SHA256:r6t0W7VuI3e5IPc/RZ7U0xbp139nmFA+faGdY5clV7o barbara@laptop"]}
+           updated "/root/.ssh/authorized_keys"
+             103 bytes, permissions_mode 0600, uid 0, gid 0 -> 199 bytes, permissions_mode 0600, uid 0, gid 0
    ```
 
    `you.pub` is already on the servers, so only Barbara's key is in
@@ -243,28 +246,21 @@ through a playbook that you run, so the list of keys is in Git too.
    SSH, because Barbara's `.mmx/` is new:
 
    ```text
-   Run 67600deb
-   Project: mmx_example   Playbook: write_shop_settings
-   Inventory: example (2 nodes)   Selected: 2 nodes
-   Output: nodes (change with --output=nodes or --output=summary)
-   Progress: 2 not started
+   Dryrun 67600deb — write_shop_settings (mmx_example)
+   Inventory: example (2 nodes)
    203.0.113.12: setting up MMX through verified SSH
    203.0.113.11: setting up MMX through verified SSH
-   web01: 2 node tasks unchanged. 0 failed.
-   web02: 2 node tasks unchanged. 0 failed.
-   write_shop_settings / web01: succeeded
-   write_shop_settings / web02: succeeded
-     write_shop_settings / web01 / create_settings_directory: succeeded, unchanged
-     write_shop_settings / web01 / create_settings_directory: directory "/etc/shop"
-       checked 1 directories and 0 files; 0 metadata updates
-     write_shop_settings / web01 / write_database_settings: succeeded, unchanged
-     write_shop_settings / web02 / create_settings_directory: succeeded, unchanged
-     write_shop_settings / web02 / create_settings_directory: directory "/etc/shop"
-       checked 1 directories and 0 files; 0 metadata updates
-     write_shop_settings / web02 / write_database_settings: succeeded, unchanged
-   Run 67600deb: succeeded
-   2 finished
+
+   No changes needed.
+
+   RECAP
+
+     web01   succeeded   2 unchanged   0 failed
+     web02   succeeded   2 unchanged   0 failed
+
+   Run 67600deb: succeeded (nodes: 2 finished)
    Saved: /home/barbara/shop/.mmx/runs/20261115T061216.229012078-67600deb9ed4cc8f
+   Show all tasks: mmx results 67600deb --show-unchanged
    exit code 0
    ```
 
@@ -330,22 +326,20 @@ Here, your `mmx run-command --nodes web01 -- sleep 40` was running:
 
 ```text
 $ mmx run write_shop_settings
-Run e5f4148c
-Project: mmx_example   Playbook: write_shop_settings
-Inventory: example (2 nodes)   Selected: 2 nodes
-Output: nodes (change with --output=nodes or --output=summary)
-Progress: 2 not started
-web01: 1 failed (fleet stage write_shop_settings).
-web02: 2 node tasks unchanged. 0 failed.
-write_shop_settings / web01: failed
-  HTTPS 409: node busy with job 4282e260406da847c71b551731af4833f817b7d49ef58d549bbdd2426220dc3e, started by sam@sams-laptop
-write_shop_settings / web02: succeeded
-  write_shop_settings / web02 / create_settings_directory: succeeded, unchanged
-  write_shop_settings / web02 / create_settings_directory: directory "/etc/shop"
-    checked 1 directories and 0 files; 0 metadata updates
-  write_shop_settings / web02 / write_database_settings: succeeded, unchanged
-Run e5f4148c: failed
-1 finished · 1 failed
+Run e5f4148c — write_shop_settings (mmx_example)
+Inventory: example (2 nodes)
+
+FAILED
+
+  write_shop_settings  [web01]: failed
+    HTTPS 409: node busy with job 4282e260406da847c71b551731af4833f817b7d49ef58d549bbdd2426220dc3e, started by sam@sams-laptop
+
+RECAP
+
+  web01   failed      1 failed (fleet stage write_shop_settings)
+  web02   succeeded   2 unchanged   0 failed
+
+Run e5f4148c: failed (nodes: 1 finished · 1 failed)
 Saved: /home/barbara/shop/.mmx/runs/20261115T061238.901342242-e5f4148cd2116a11
 Inspect:                mmx results e5f4148c
 Resume unfinished work: mmx resume e5f4148c
@@ -358,9 +352,14 @@ ends, Barbara runs `mmx resume e5f4148c`, which runs the missing work on
 `web01`:
 
 ```text
-write_shop_settings / web01: succeeded
-...
-Run e5f4148c: succeeded
+No changes.
+
+RECAP
+
+  web01   succeeded   2 unchanged   0 failed
+  web02   succeeded   2 unchanged   0 failed
+
+Run e5f4148c: succeeded (nodes: 2 finished)
 ```
 
 MMX does not say who started the other node job. Agree in your team who
@@ -370,8 +369,10 @@ The first run from a new copy of the project sets up MMX over SSH. The
 setup also fails on a server where a node job runs, and does not wait:
 
 ```text
-write_shop_settings / web01: failed
-  automatic setup of mmx-runner, MMX's HTTPS service on this node: SSH 203.0.113.11: exit status 1: node busy with job d9a9aeccf334e2af3559b1f95044dff612c0f75cc7bd15e2622104da9c3a14c1, started by sam@sams-laptop
+FAILED
+
+  write_shop_settings  [web01]: failed
+    automatic setup of mmx-runner, MMX's HTTPS service on this node: SSH 203.0.113.11: exit status 1: node busy with job d9a9aeccf334e2af3559b1f95044dff612c0f75cc7bd15e2622104da9c3a14c1, started by sam@sams-laptop
 ```
 
 Run the command again after the other node job ends.
@@ -459,20 +460,18 @@ resume each stopped or failed run on the old laptop first, or start a new
    ```
 
    ```text
-   Run d2c0edee
-   Project: mmx_example   Playbook: write_shop_settings
-   Inventory: example (2 nodes)   Selected: 2 nodes
-   Output: summary (change with --output=nodes or --output=summary)
-   Progress: 2 not started
-   2 nodes [web01, web02]: 2 node tasks unchanged. 0 failed.
-   write_shop_settings / 2 nodes [web01, web02]: succeeded
-     write_shop_settings / 2 nodes [web01, web02] / create_settings_directory: succeeded, unchanged
-     write_shop_settings / 2 nodes [web01, web02] / create_settings_directory: directory "/etc/shop"
-       checked 1 directories and 0 files; 0 metadata updates
-     write_shop_settings / 2 nodes [web01, web02] / write_database_settings: succeeded, unchanged
-   Run d2c0edee: succeeded
-   2 finished
+   Dryrun d2c0edee — write_shop_settings (mmx_example)
+   Inventory: example (2 nodes)  |  Output: summary
+
+   No changes needed.
+
+   RECAP
+
+     2 nodes [web01, web02]   succeeded   2 unchanged   0 failed
+
+   Run d2c0edee: succeeded (nodes: 2 finished)
    Saved: /home/you/shop/.mmx/runs/20261115T061437.569088463-d2c0edee6e44cc85
+   Show all tasks: mmx results d2c0edee --show-unchanged
    exit code 0
    ```
 
@@ -514,10 +513,13 @@ resume each stopped or failed run on the old laptop first, or start a new
    ```
 
    ```text
-     remove_retired_ssh_keys / web01 / remove_retired_keys: succeeded, changed
-       {"removed":["ssh-ed25519 SHA256:q54rjHeH2VBNfVjplmGqwokbM0v8B+N9q9nehoHWtBk you@old-laptop"]}
-     remove_retired_ssh_keys / web01 / remove_retired_keys: updated "/root/.ssh/authorized_keys"
-       192 bytes, permissions_mode 0600, uid 0, gid 0 -> 96 bytes, permissions_mode 0600, uid 0, gid 0
+   CHANGED
+
+     remove_retired_ssh_keys  [web01]
+       • remove_retired_keys
+           {"removed":["ssh-ed25519 SHA256:q54rjHeH2VBNfVjplmGqwokbM0v8B+N9q9nehoHWtBk you@old-laptop"]}
+           updated "/root/.ssh/authorized_keys"
+             192 bytes, permissions_mode 0600, uid 0, gid 0 -> 96 bytes, permissions_mode 0600, uid 0, gid 0
    ```
 
    Skip this when you copied `~/.ssh/mmx/` in step 4: the new laptop uses
@@ -572,22 +574,20 @@ mmx run write_shop_settings --non-interactive --output=summary
 ```
 
 ```text
-Run 63eb5da9
-Project: mmx_example   Playbook: write_shop_settings
-Inventory: example (2 nodes)   Selected: 2 nodes
-Output: summary (change with --output=nodes or --output=summary)
-Progress: 2 not started
+Run 63eb5da9 — write_shop_settings (mmx_example)
+Inventory: example (2 nodes)  |  Output: summary
 203.0.113.12: setting up MMX through verified SSH
 203.0.113.11: setting up MMX through verified SSH
-2 nodes [web01, web02]: 2 node tasks unchanged. 0 failed.
-write_shop_settings / 2 nodes [web01, web02]: succeeded
-  write_shop_settings / 2 nodes [web01, web02] / create_settings_directory: succeeded, unchanged
-  write_shop_settings / 2 nodes [web01, web02] / create_settings_directory: directory "/etc/shop"
-    checked 1 directories and 0 files; 0 metadata updates
-  write_shop_settings / 2 nodes [web01, web02] / write_database_settings: succeeded, unchanged
-Run 63eb5da9: succeeded
-2 finished
+
+No changes.
+
+RECAP
+
+  2 nodes [web01, web02]   succeeded   2 unchanged   0 failed
+
+Run 63eb5da9: succeeded (nodes: 2 finished)
 Saved: /home/you/ci/shop/.mmx/runs/20261115T061548.175318241-63eb5da95e566a75
+Show all tasks: mmx results 63eb5da9 --show-unchanged
 ```
 
 The `setting up` lines appear in each job whose clone has no `.mmx/`.

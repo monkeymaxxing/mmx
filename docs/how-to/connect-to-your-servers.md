@@ -156,8 +156,6 @@ The example account is `deploy` on `web02`, with a login password and a
    SSH password for deploy@203.0.113.12:22:
    sudo password for deploy@203.0.113.12:22:
    203.0.113.12: setting up MMX's HTTPS service on web02 (mmx-https-api.service, TCP port 7443 on every network address). Only SSH keys that can already log in to web02 can use the service. For no port, set connection: ssh_only on web02 in the inventory and run mmx remove-mmx-from-node web02 --inventory example
-   Progress: 1 running
-     welcome / web02: connecting
    203.0.113.12: establishing ordinary SSH key access; private key: /home/you/.ssh/mmx/c4566d72437fccc6921b14be1a0d1da5082acc193af229b34a2518d8299a619c
    ```
 
@@ -408,8 +406,6 @@ the new key.
 
    ```text
    203.0.113.11: setting up MMX's HTTPS service on web01 (mmx-https-api.service, TCP port 7443 on every network address). Only SSH keys that can already log in to web01 can use the service. For no port, set connection: ssh_only on web01 in the inventory and run mmx remove-mmx-from-node web01 --inventory example
-   Progress: 1 running
-     welcome / web01: connecting
    203.0.113.11: node address now reaches a different machine with a trusted SSH host key; saved node identity updated
    ```
 
@@ -420,8 +416,10 @@ because the run's saved progress describes the old machine. `mmx resume`
 fails the replaced node, here in a run of the playbook `check_ready`:
 
 ```text
-check_ready / web01: failed
-  node was replaced since this run (machine identity changed); its recorded work belongs to the previous machine; use mmx run
+FAILED
+
+  check_ready  [web01]: failed
+    node was replaced since this run (machine identity changed); its recorded work belongs to the previous machine; use mmx run
 ```
 
 Start a new `mmx run` instead.

@@ -76,39 +76,48 @@ another shell in the project: see
    ```
 
    Here `web01` was finished and `web02` was installing nginx when Ctrl-C
-   was pressed. MMX prints a message about the stop, and shows what each
-   node is finishing:
+   was pressed. MMX prints a message about the stop and updates the live
+   status line on an interactive terminal as each node finishes its current
+   work:
 
    ```text
-   Progress: 1 finished · 1 running · 1 not started
-     set_up_nginx / web02: running (install_nginx)
    ^CStop requested. No new work will start.
    Each node will finish the current node task or node task block.
    Waiting for the nodes to stop. Press Ctrl-C again to leave the display.
-   Progress: 1 finished · 1 running · 1 not started
-     set_up_nginx / web02: stop unconfirmed (install_nginx)
-   Progress: 1 finished · 1 running · 1 not started
-     set_up_nginx / web02: finishing current work; stop acknowledged (install_nginx)
    ```
 
    No node job starts after Ctrl-C. Each node that is working finishes its
    current node task, or its whole current node task block, and then
-   stops. `stop acknowledged` means that the node received the stop.
+   stops. On an interactive terminal, the status line changes from
+   `stop unconfirmed` to `finishing current work; stop acknowledged` once
+   the node receives the stop.
 
    **Check:** the run ends with `Run ...: stopped`, the commands to use
    next, and exit code 130:
 
    ```text
-   set_up_nginx / web01: succeeded
-   set_up_nginx / web02: stopped
-   set_up_nginx / web03: stopped
-     not started: stop requested
+   INCOMPLETE
+
+     set_up_nginx  [web03]: stopped
+       not started: stop requested
+
+     set_up_nginx  [web02]
+       ✗ create_site_directory  (stopped, unknown) — stop requested
+
+   CHANGED
+
+     set_up_nginx  [web02]
+       • install_nginx
+           [{"name":"nginx-common","to":"1.26.3-3+deb13u10"},{"name":"nginx","to":"1.26.3-3+deb13u10"}]
      ...
-     set_up_nginx / web02 / install_nginx: succeeded, changed
-       [{"name":"nginx-common","to":"1.26.3-3+deb13u10"},{"name":"nginx","to":"1.26.3-3+deb13u10"}]
-     set_up_nginx / web02 / create_site_directory: stopped, unknown — stop requested
-   Run b28f4938: stopped
-   1 finished · 1 stopped partway through · 1 not started
+
+   RECAP
+
+     web01   succeeded   5 changed   1 unchanged   0 failed
+     web02   stopped     1 changed   1 not finished   0 failed
+     web03   stopped     1 not finished (fleet stage set_up_nginx)   0 failed
+
+   Run b28f4938: stopped (nodes: 1 finished · 1 stopped partway through · 1 not started)
    Saved: /home/you/shop/.mmx/runs/20261115T053005.182485400-b28f493831cb8c18
    Inspect:                mmx results b28f4938
    Resume unfinished work: mmx resume b28f4938
@@ -134,11 +143,15 @@ another shell in the project: see
 
    ```text
    Selected run 20261115T053005.182485400-b28f493831cb8c18, playbook set_up_web_servers.
+   Run b28f4938 — set_up_web_servers (mmx_example)
+   Inventory: example (4 nodes)
+
+   INCOMPLETE
+
+     set_up_nginx  [web03]: running
    ...
-   set_up_nginx / web03: running
-   ...
-   Run b28f4938: stopping
-   2 finished · 1 running
+
+   Run b28f4938: stopping (nodes: 2 finished · 1 running)
    Saved: /home/you/shop/.mmx/runs/20261115T053005.182485400-b28f493831cb8c18
      set_up_nginx / web03: finishing current work; stop acknowledged (install_nginx)
    Check progress: mmx status b28f4938
@@ -166,8 +179,8 @@ shows which nodes received the stop:
 ```text
 Selected run 20261115T053005.182485400-b28f493831cb8c18, playbook set_up_web_servers.
 ...
-Run b28f4938: stopping
-2 finished · 1 running
+Run b28f4938: stopping (nodes: 2 finished · 1 running)
+Saved: /home/you/shop/.mmx/runs/20261115T053005.182485400-b28f493831cb8c18
   set_up_nginx / web03: finishing current work; stop acknowledged (install_nginx)
 Check progress: mmx status b28f4938
 Request stop:   mmx stop b28f4938
@@ -228,23 +241,27 @@ saved. Only secrets are read again.
 
    ```text
    Selected run 20261115T053005.182485400-b28f493831cb8c18, playbook set_up_web_servers.
-   Run b28f4938
-   Project: mmx_example   Playbook: set_up_web_servers
-   Inventory: example (4 nodes)   Selected: 3 nodes
-   ...
-   set_up_nginx / web01: succeeded
-   set_up_nginx / web02: succeeded
-   set_up_nginx / web03: succeeded
-   ...
-     set_up_nginx / web02 / install_nginx: succeeded, unchanged
-     set_up_nginx / web02 / create_site_directory: succeeded, changed
-   ...
-   Run b28f4938: succeeded
-   3 finished
+   Run b28f4938 — set_up_web_servers (mmx_example)
+   Inventory: example (4 nodes)
+
+   CHANGED
+     ...
+     set_up_nginx  [web02]
+       • create_site_directory
+     ...
+
+   RECAP
+
+     web01   succeeded   5 changed   1 unchanged   0 failed
+     web02   succeeded   4 changed   2 unchanged   0 failed
+     web03   succeeded   5 changed   1 unchanged   0 failed
+
+   Run b28f4938: succeeded (nodes: 3 finished)
    ```
 
    `web02` ran its node tasks again from the first one. `install_nginx`
-   says `unchanged`, because nginx was already installed. The results of
+   was unchanged, because nginx was already installed, so it is counted in
+   `RECAP` rather than listed under `CHANGED`. The results of
    `web01` are still those of the first attempt, because `web01` had
    finished. If the resume fails or stops, read the results and resume
    again, or start a new run.
@@ -311,13 +328,17 @@ stage.
 
    ```text
    Selected run 20261115T053005.182485400-b28f493831cb8c18, playbook set_up_web_servers.
-   Output: nodes (change with --output=nodes or --output=summary)
-   set_up_nginx / web01: succeeded
-   set_up_nginx / web02: succeeded
-   set_up_nginx / web03: succeeded
+   Run b28f4938 — set_up_web_servers (mmx_example)
+   Inventory: example (4 nodes)
    ...
-   Run b28f4938: succeeded
-   3 finished
+
+   RECAP
+
+     web01   succeeded   5 changed   1 unchanged   0 failed
+     web02   succeeded   4 changed   2 unchanged   0 failed
+     web03   succeeded   5 changed   1 unchanged   0 failed
+
+   Run b28f4938: succeeded (nodes: 3 finished)
    ```
 
    `mmx results` exits with code 0 when it could show the run, also when
@@ -337,17 +358,28 @@ stage.
    keeps every node task of the node task block `shop_site`:
 
    ```text
-   web02: 2 node tasks changed (shop_site/changes/write_site_file, shop_site/activate/reload_nginx). 1 unchanged. 0 failed.
-   set_up_nginx / web02: succeeded
-     set_up_nginx / web02: facts collected at 2026-11-15T05:30:41.196029006Z
-     set_up_nginx / web02 / shop_site/changes/write_site_file: succeeded, changed
-     set_up_nginx / web02 / shop_site/changes/write_site_file: created "/etc/nginx/conf.d/shop.conf"
-       absent -> 51 bytes, permissions_mode 0644, uid 0, gid 0
-     set_up_nginx / web02 / shop_site/activate/reload_nginx: succeeded, changed — service was not running; started
-     set_up_nginx / web02 / shop_site/verify/check_home_page: succeeded, unchanged
-       http_status_code: 200
-       response_body: <h1>Shop</h1>
-     set_up_nginx / web02 / shop_site: succeeded, changed
+   CHANGED
+
+     set_up_nginx  [web02]
+       • shop_site/changes/write_site_file
+           created "/etc/nginx/conf.d/shop.conf"
+             absent -> 51 bytes, permissions_mode 0644, uid 0, gid 0
+       • shop_site/activate/reload_nginx — service was not running; started
+
+   OUTPUT
+
+     set_up_nginx  [web02]  facts collected at 2026-11-15T05:30:41.196029006Z
+
+   UNCHANGED / SKIPPED
+
+     set_up_nginx  [web02]
+       · shop_site/verify/check_home_page  (succeeded, unchanged)
+           http_status_code: 200
+           response_body: <h1>Shop</h1>
+
+   RECAP
+
+     web02   succeeded   2 changed   1 unchanged   0 failed
    ```
 
    **Check:** only the lines of `web02` and `shop_site` appear. A saved
@@ -372,11 +404,12 @@ More ways to read a run:
   a long one.
 - `--output=summary` puts nodes with the same results on one line, and
   `--output=nodes` shows each node.
-- While a run works, the `Progress:` lines and the other lines that show
-  work in progress go to standard error. The results go to standard
-  output. So `mmx run set_up_web_servers > run.log` saves only the
-  results. With `--json`, the JSON goes to standard output, and the
-  messages about a stop go to standard error.
+- While a run works on an interactive terminal, live milestones and the
+  in-place status line go to standard error. When standard error is
+  redirected to a file or pipe, no polling lines are written. The final
+  results go to standard output, so `mmx run set_up_web_servers > run.log`
+  saves only the results. With `--json`, the JSON goes to standard output,
+  and the messages about a stop go to standard error.
 
 ### Which run a command picks
 
@@ -408,11 +441,17 @@ MMX keeps the run. So you tell MMX that the server is gone.
    server that is gone:
 
    ```text
-   run-command / web03: unknown
-     SSH 203.0.113.13: exit status 255: ssh: connect to host 203.0.113.13 port 22: Connection timed out
-   Run 23ef7888: stopping
-   1 unconfirmed
-   ...
+   INCOMPLETE
+
+     run-command  [web03]: unknown
+       SSH 203.0.113.13: exit status 255: ssh: connect to host 203.0.113.13 port 22: Connection timed out
+
+   RECAP
+
+     web03   unconfirmed   1 not finished (fleet stage run-command)   0 failed
+
+   Run 23ef7888: stopping (nodes: 1 unconfirmed)
+   Saved: /home/you/shop/.mmx/runs/20261115T053112.114021902-23ef7888a41b09e1
      run-command / web03: unconfirmed; work may still be running — SSH 203.0.113.13: exit status 255: ssh: connect to host 203.0.113.13 port 22: Connection timed out
    Check progress: mmx status 23ef7888
    Request stop:   mmx stop 23ef7888
@@ -480,10 +519,15 @@ on the node:
    text:
 
    ```text
-     run-command / db01 / command: succeeded, changed
-       never succeeded here
-     run-command / web01 / command: succeeded, changed
-       {"run_id":"20261115T053005.182485400-b28f493831cb8c18","inventory":"example","limit":"","only_fleet_stages":"","finished_at":"2026-11-15T05:30:49Z"}
+   OUTPUT
+
+     run-command  [db01]
+       • command
+           never succeeded here
+
+     run-command  [web01]
+       • command
+           {"run_id":"20261115T053005.182485400-b28f493831cb8c18","inventory":"example","limit":"","only_fleet_stages":"","finished_at":"2026-11-15T05:30:49Z"}
    ```
 
    `finished_at` is when the run or resume that wrote the file ended, in

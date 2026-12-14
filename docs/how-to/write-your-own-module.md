@@ -288,11 +288,14 @@ the page is about writing a module.
    because `/etc/shop` does not exist yet. The lines for `web01`:
 
    ```text
-     configure_shop / web01 / create_settings_directory: succeeded, would_change
-     configure_shop / web01 / create_settings_directory: directory "/etc/shop"
-       checked 1 directories and 0 files; 1 entries would change
-     configure_shop / web01 / set_shop_port: not_checked, unknown — the directory /etc/shop does not exist; create it with a directory node task before this one. The earlier node task create_settings_directory would change this node first and may provide what is missing; if the run then succeeds, change nothing.
-     configure_shop / web01 / show_previous_port: not_checked, unknown — ...
+   WOULD CHANGE
+
+     configure_shop  [web01]
+       • create_settings_directory
+           directory "/etc/shop"
+             checked 1 directories and 0 files; 1 entries would change
+       • set_shop_port  (not checked yet) — the directory /etc/shop does not exist; create it with a directory node task before this one. The earlier node task create_settings_directory would change this node first and may provide what is missing; if the run then succeeds, change nothing.
+       • show_previous_port  (not checked yet) — ...
    ...
    exit code 3
    ```
@@ -303,9 +306,9 @@ the page is about writing a module.
    `not_checked` too, because the node task reads `set_shop_port`'s
    output.
 
-   **Check:** `create_settings_directory` says `would_change`,
-   `set_shop_port` says `not_checked` with the reason above, and the exit
-   code is 3. Once `/etc/shop` exists, the dryrun checks the module for
+   **Check:** `create_settings_directory` appears under `WOULD CHANGE`,
+   `set_shop_port` says `(not checked yet)` with the reason above, and the
+   exit code is 3. Once `/etc/shop` exists, the dryrun checks the module for
    real, as step 8 shows.
 
 6. **Run the playbook.**
@@ -315,18 +318,26 @@ the page is about writing a module.
    ```
 
    ```text
-     configure_shop / web01 / create_settings_directory: succeeded, changed
-     configure_shop / web01 / create_settings_directory: directory "/etc/shop"
-       checked 1 directories and 0 files; 1 metadata updates
-     configure_shop / web01 / set_shop_port: succeeded, changed
-       previous_value: ""
-     configure_shop / web01 / show_previous_port: succeeded, unchanged
-       "SHOP_PORT was "
+   CHANGED
+
+     configure_shop  [web01]
+       • create_settings_directory
+           directory "/etc/shop"
+             checked 1 directories and 0 files; 1 metadata updates
+       • set_shop_port
+           previous_value: ""
+
+   OUTPUT
+
+     configure_shop  [web01]
+       • show_previous_port
+           "SHOP_PORT was "
    ...
-   Run 63887955: succeeded
+
+   Run 63887955: succeeded (nodes: 2 finished)
    ```
 
-   **Check:** `set_shop_port` says `succeeded, changed`, and the run ends
+   **Check:** `set_shop_port` appears under `CHANGED`, and the run ends
    with `Run ...: succeeded` and exit code 0. On the server,
    `cat /etc/shop/shop.env` prints `SHOP_PORT=8080`, and
    `ls -l /etc/shop/shop.env` shows `-rw-r--r-- 1 root root`.
@@ -339,21 +350,22 @@ the page is about writing a module.
    ```
 
    ```text
-   2 nodes [web01, web02]: 3 node tasks unchanged. 0 failed.
-   configure_shop / 2 nodes [web01, web02]: succeeded
-     configure_shop / 2 nodes [web01, web02] / create_settings_directory: succeeded, unchanged
-     configure_shop / 2 nodes [web01, web02] / create_settings_directory: directory "/etc/shop"
-       checked 1 directories and 0 files; 0 metadata updates
-     configure_shop / 2 nodes [web01, web02] / set_shop_port: succeeded, unchanged
-       previous_value: "8080"
-     configure_shop / 2 nodes [web01, web02] / show_previous_port: succeeded, unchanged
-       "SHOP_PORT was 8080"
+   OUTPUT
+
+     configure_shop  2 nodes [web01, web02]
+       • show_previous_port
+           "SHOP_PORT was 8080"
+
+   RECAP
+
+     2 nodes [web01, web02]   succeeded   3 unchanged   0 failed
    ```
 
    `--output=summary` shows the servers with the same results on one
    line.
 
-   **Check:** `set_shop_port` says `unchanged`, because `write_file` found
+   **Check:** `RECAP` counts `3 unchanged` and nothing appears under
+   `CHANGED`, because `write_file` found
    the file as the script wanted the file. If the module says `changed` on
    every run, the script writes something different each time, such as a
    time stamp.
@@ -377,20 +389,23 @@ the page is about writing a module.
    ```
 
    ```text
-     configure_shop / 2 nodes [web01, web02] / set_shop_port: succeeded, would_change
-       previous_value: "8080"
-       --- before
-       +++ after
-       @@ -1,1 +1,1 @@
-       -SHOP_PORT=8080
-       +SHOP_PORT=8081
-     configure_shop / 2 nodes [web01, web02] / set_log_level: succeeded, would_change
-       previous_value: ""
-       --- before
-       +++ after
-       @@ -1,1 +1,2 @@
-        SHOP_PORT=8080
-       +SHOP_LOG_LEVEL=info
+   WOULD CHANGE
+
+     configure_shop  2 nodes [web01, web02]
+       • set_shop_port
+           previous_value: "8080"
+           --- before
+           +++ after
+           @@ -1,1 +1,1 @@
+           -SHOP_PORT=8080
+           +SHOP_PORT=8081
+       • set_log_level
+           previous_value: ""
+           --- before
+           +++ after
+           @@ -1,1 +1,2 @@
+            SHOP_PORT=8080
+           +SHOP_LOG_LEVEL=info
    ```
 
    MMX built the difference from the script's `write_file` call. In a
@@ -468,15 +483,20 @@ the page is about writing a module.
    service is new, so MMX starts the service instead of restarting it:
 
    ```text
-     configure_shop / 2 nodes [web01, web02] / shop_settings/activate/restart_shop: succeeded, changed — service was not running; started
+   CHANGED
+
+     configure_shop  2 nodes [web01, web02]
+       • shop_settings/activate/restart_shop — service was not running; started
    ```
 
    Then change `value: "8081"` to `value: "8082"`, and run again:
 
    ```text
-     configure_shop / 2 nodes [web01, web02] / shop_settings/changes/set_shop_port: succeeded, changed
-     configure_shop / 2 nodes [web01, web02] / shop_settings/changes/set_log_level: succeeded, unchanged
-     configure_shop / 2 nodes [web01, web02] / shop_settings/activate/restart_shop: succeeded, changed — tracked input module env_file_setting changed after the service last started or reloaded
+   CHANGED
+
+     configure_shop  2 nodes [web01, web02]
+       • shop_settings/changes/set_shop_port
+       • shop_settings/activate/restart_shop — tracked input module env_file_setting changed after the service last started or reloaded
    ```
 
    Reason: the module's `write_file` call changed the file, so the
@@ -668,7 +688,8 @@ both, and the playbook stays the same.
    `env_file_setting: the project's own module, executable, in external_modules/env_file_setting/`,
    and the `Dryrun:` line says
    `MMX runs the executable in check mode. MMX cannot see what an executable changes, so the module must keep its own dryrun promise`.
-   `mmx module-usage` lists the module as `executable (Bash)`.
+   `mmx module-usage` lists the module as `executable (Bash) *` with a
+   footnote explaining the dryrun caveat.
 
 4. **Preview and run the playbook.** Change `value: "8082"` to
    `value: "8083"`, then:
@@ -683,20 +704,22 @@ both, and the playbook stays the same.
    run would make:
 
    ```text
-     configure_shop / 2 nodes [web01, web02] / shop_settings/changes/set_shop_port: succeeded, would_change
-       previous_value: "8082"
-       --- before
-       +++ after
-       @@ -1,2 +1,2 @@
-       -SHOP_PORT=8082
-       +SHOP_PORT=8083
-   ...
-     configure_shop / 2 nodes [web01, web02] / shop_settings/activate/restart_shop: succeeded, would_change — tracked input module env_file_setting changed after the service last started or reloaded
+   WOULD CHANGE
+
+     configure_shop  2 nodes [web01, web02]
+       • shop_settings/changes/set_shop_port
+           previous_value: "8082"
+           --- before
+           +++ after
+           @@ -1,2 +1,2 @@
+           -SHOP_PORT=8082
+           +SHOP_PORT=8083
+       • shop_settings/activate/restart_shop — tracked input module env_file_setting changed after the service last started or reloaded
    ```
 
-   **Check:** the first run says `set_shop_port: succeeded, changed` and
-   `restart_shop: succeeded, changed`. The second run says `unchanged`
-   for every node task. On the server, `cat /etc/shop/shop.env` prints
+   **Check:** the first run lists `set_shop_port` and `restart_shop` under
+   `CHANGED`. The second run prints `No changes.` with every node task
+   counted as `unchanged` in `RECAP`. On the server, `cat /etc/shop/shop.env` prints
    `SHOP_PORT=8083` and `SHOP_LOG_LEVEL=info`.
 
 The first run after you switch a module between a script and an executable

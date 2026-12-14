@@ -164,18 +164,20 @@ project uses.
    ```
 
    ```text
-   2 nodes [web01, web02]: 1 node task unchanged. 0 failed.
-   set_time_zone / 2 nodes [web01, web02]: succeeded
-     set_time_zone / 2 nodes [web01, web02] / use_utc: succeeded, unchanged
-   Run 5687c476: succeeded
-   2 finished
+   No changes needed.
+
+   RECAP
+
+     2 nodes [web01, web02]   succeeded   1 unchanged   0 failed
+
+   Run 5687c476: succeeded (nodes: 2 finished)
    ...
    exit code 0
    ```
 
-   **Check:** the node task says `succeeded`. `unchanged` means that the
-   servers already use that time zone. `would_change` with exit code 2
-   means that `mmx run set_time_zone` would change the servers.
+   **Check:** `RECAP` shows `succeeded` and `1 unchanged`, meaning the
+   servers already use that time zone. A task under `WOULD CHANGE` with exit
+   code 2 means that `mmx run set_time_zone` would change the servers.
    [Preview and run changes](preview-and-run-changes.md#what-the-results-mean)
    explains every result.
 
@@ -272,18 +274,26 @@ fleet_stages:
 ```
 
 A dryrun cannot tell what the command would do, because the node task has
-no `dryrun` command. So the dryrun reports the node task `skipped,
-unknown` and exits with code 3:
+no `dryrun` command. So the dryrun lists the node task under `WOULD CHANGE`
+as `(may change)` and exits with code 3:
 
 ```text
-make_test_certificate / 2 nodes [web01, web02] / create_self_signed_certificate: skipped, unknown — the shell node task has no dryrun command; set dryrun to a read-only command, or run_script_in_dryrun: true for a script that changes nothing, to check the task
+WOULD CHANGE
+
+  make_test_certificate  2 nodes [web01, web02]
+    • create_self_signed_certificate  (may change) — the shell node task has no dryrun command; set dryrun to a read-only command, or run_script_in_dryrun: true for a script that changes nothing, to check the task
 ```
 
-The first `mmx run make_test_certificate` says `succeeded, changed` for
-the certificate. Every later run skips the command:
+The first `mmx run make_test_certificate` lists
+`create_self_signed_certificate` under `CHANGED`. Every later run prints
+`No changes.` and counts the command as skipped in `RECAP` (with
+`--show-unchanged`):
 
 ```text
-make_test_certificate / 2 nodes [web01, web02] / create_self_signed_certificate: skipped, unchanged — node task skipped by a path condition for: /etc/ssl/certs/shop-test.pem
+UNCHANGED / SKIPPED
+
+  make_test_certificate  2 nodes [web01, web02]
+    · create_self_signed_certificate  (skipped, unchanged) — node task skipped by a path condition for: /etc/ssl/certs/shop-test.pem
 ```
 
 The [`shell` page](../reference/modules/shell.md#guards) lists every guard, such as

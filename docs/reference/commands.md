@@ -124,12 +124,16 @@ way: see their entries.
 `--diff` adds each changed file's difference to the text output, such as:
 
 ```text
-set_up_nginx / web01 / write_home_page: would create "/srv/shop/public/index.html"
-  absent -> 14 bytes, permissions_mode 0644, uid 0, gid 0
-  --- before
-  +++ after
-  @@ -0,0 +1,1 @@
-  +<h1>Shop</h1>
+WOULD CHANGE
+
+  set_up_nginx  [web01]
+    • write_home_page
+        would create "/srv/shop/public/index.html"
+          absent -> 14 bytes, permissions_mode 0644, uid 0, gid 0
+          --- before
+          +++ after
+          @@ -0,0 +1,1 @@
+          +<h1>Shop</h1>
 ```
 
 | Form | What it shows |
@@ -244,6 +248,10 @@ Fleet stages (limit applied)
 | `--output` | `auto` lists nodes for up to ten nodes in the inventory, and shows counts for more. `summary` leaves out the `Nodes` list and shows a count for each group and fleet stage. |
 | `--json` | See below. |
 
+Each section (`Nodes`, `Groups`, `Fleet stages`, and any helper-node section)
+aligns its columns independently. On an interactive terminal, section headings
+are bold and left-out fleet stages are dimmed.
+
 A fleet stage's line can also say `resolved during the run` (its nodes
 come from a value that only the run knows), `none; left out by
 --only-fleet-stages`, `none; left out by the limit`, or
@@ -344,6 +352,13 @@ set_up_nginx → web01
 - A value's source is the playbook line, the group, the `--var` flag, or
   the default that supplied it. Time limits and retries show their
   effective values.
+- In text output, node tasks inside a fleet stage are separated by blank
+  lines. Plain single-line string values print unquoted, while empty,
+  multi-line, or whitespace-padded strings and lists or mappings stay
+  compact JSON. Values that cannot be evaluated locally print unquoted as
+  `secret: ...`, `runtime (not evaluated)`, `conditional (not evaluated)`,
+  or `skipped (not evaluated)`. On an interactive terminal, headings,
+  nodes, task paths, source lines, and sentinels are styled.
 - It shows each template rendered for each node, and the rules of a `ufw`
   node task with one rule for each node of an inventory group. A template
   that reads a value known only on the node or during the run stays
@@ -392,13 +407,21 @@ runs go to standard error, as [Output](#output) shows. The first dryrun
 of the starter project prints these results:
 
 ```text
-web01: 1 node task would change (create_example_file). 0 failed.
-welcome / web01: succeeded
-  welcome / web01 / create_example_file: succeeded, would_change
-  welcome / web01 / create_example_file: would create "/etc/mmx-example"
-    absent -> 16 bytes, permissions_mode 0644, uid 0, gid 0
-Run fbe759f2: succeeded
-1 finished
+Dryrun fbe759f2 — example (mmx_example)
+Inventory: example (1 node)
+
+WOULD CHANGE
+
+  welcome  [web01]
+    • create_example_file
+        would create "/etc/mmx-example"
+          absent -> 16 bytes, permissions_mode 0644, uid 0, gid 0
+
+RECAP
+
+  web01   succeeded   1 would change   0 failed
+
+Run fbe759f2: succeeded (nodes: 1 finished)
 Saved: /home/you/shop/.mmx/runs/20261115T035229.429039873-fbe759f2091942e3
 ```
 
@@ -471,8 +494,7 @@ mmx run set_up_web_servers --limit web01
 - A run that did not succeed ends with the commands to use next:
 
   ```text
-  Run 6bd33f06: failed
-  1 failed
+  Run 6bd33f06: failed (nodes: 1 failed)
   Saved: /home/you/shop/.mmx/runs/20261115T035339.314724231-6bd33f06bbfa8a71
   Inspect:                mmx results 6bd33f06
   Resume unfinished work: mmx resume 6bd33f06
@@ -761,9 +783,15 @@ No outstanding one-time playbook: one_time_playbooks/ holds none outside complet
 | `--non-interactive`, `--vault-password-file` | See [Flags](#flags). |
 
 - It takes no playbook name.
-- While it works, it writes `Inspecting NAME: ...` lines on standard
-  error, such as
-  `Inspecting 2026-11-15_remove_old_ruby_manager: 2 running`.
+- While it works, standard error shows an in-place spinner on an
+  interactive terminal (cleared before the report is printed) and stays
+  quiet when standard error is redirected to a pipe or file, except for
+  Ctrl-C stop notices, setup notices, and errors.
+- Text output separates each playbook with a blank line and prefixes each
+  state with `✓` (done), `•` (still needed), or `✗` (not known or not
+  inspected), colored on an interactive terminal. Unless `--output summary`
+  is set, each not-known node prints on its own indented `NODE: REASON`
+  line under `✗ not known on ...:`.
 - It unlocks the vault once, also for several playbooks. Ctrl-C stops the
   dryrun that runs, and MMX inspects no later playbook.
 - It takes no `--limit`, `--only-fleet-stages`, or `--var`.
@@ -827,6 +855,12 @@ mmx complete-one-time-playbook 2026-11-15_remove_old_ruby_manager
 - It checks only the nodes of one inventory, and names the other
   inventories in a note. [Several inventories](../how-to/make-a-one-time-change.md#several-inventories)
   says how to check them.
+- While it inspects the playbook, standard error follows the same
+  interactive spinner and quiet redirected behavior as
+  `mmx check-one-time-playbooks`. When refused because a node still needs
+  the playbook or is not known, the error lists next steps on indented
+  lines (`Run the playbook:   mmx run NAME` and
+  `Inspect the check:  mmx results ID --diff`).
 - It refuses before it contacts a node when the file is in both
   directories, or in neither.
 
@@ -855,9 +889,12 @@ mmx describe-module apt_package --reference-only
 
 - Without a name, it lists the core modules by topic, the official extra
   modules, and, inside a project, the project's own modules in
-  `external_modules/`. It also lists the node task forms that are not
-  modules (`role`, `task_block`, `set_vars`, `show`) and `task`, the
-  settings that every node task accepts.
+  `external_modules/`. Each group aligns its own columns, with bold
+  headings on an interactive terminal. It also lists the node task forms
+  that are not modules (`role`, `task_block`, `set_vars`, `show`) and
+  `task`, the settings that every node task accepts. Reference views
+  (`--reference-only` and node task forms) also style section headings in
+  bold on an interactive terminal.
 - At a terminal, a module's page opens in `$PAGER`, or in `less -FRX`
   when `PAGER` is not set.
 - An unknown name exits with 4 and says where MMX looked.
@@ -895,11 +932,14 @@ Core modules (built into MMX)
 
 - With a playbook name, it covers only that playbook and the roles it
   calls.
-- Text output also shows the directory of each of the project's own
-  modules; in `--json`, each module that is not core has a `directory`.
+- Text output aligns each group independently, uses bold group headings on
+  an interactive terminal, and wraps long call-site lists onto indented
+  continuation lines. It also shows the directory of each of the project's
+  own modules; in `--json`, each module that is not core has a `directory`.
 - A module of the project's own that no node task calls is listed last.
   For an executable module, it names the program that the executable's
-  first line names, and notes that MMX can't check its dryrun.
+  first line names; if MMX cannot check its dryrun, the line ends with `*`
+  and one shared footnote at the bottom states the dryrun caveat.
 
 [See which modules a project uses](../how-to/find-the-module-for-a-job.md#see-which-modules-a-project-uses)
 uses it.
@@ -908,7 +948,8 @@ uses it.
 
 `mmx secrets` changes the project's **vault**, the encrypted file of
 secrets such as passwords, and shows which **secret keys** (the secrets'
-names) exist and where the project uses them. The
+names) exist and where the project uses them. `mmx secrets --help` prints
+aligned `Commands`, `Options`, and `Notes` tables. The
 [secrets reference](secrets.md#the-mmx-secrets-commands) owns each
 subcommand's flags, output, and exit codes.
 
@@ -1081,9 +1122,11 @@ Standard error can still get the lines about setting MMX up, questions,
 the messages after Ctrl-C, and errors. Standard output gets only the JSON
 object.
 
-`mmx check-one-time-playbooks` and `mmx complete-one-time-playbook` write
-`Inspecting NAME: ...` lines on standard error while checking one-time
-playbooks.
+`mmx check-one-time-playbooks` and `mmx complete-one-time-playbook` follow
+the same rule: an in-place spinner on standard error when standard error is
+an interactive terminal (cleared before the report), and no polling lines
+when standard error is redirected (keeping Ctrl-C stop notices, setup
+notices, and errors).
 
 ## JSON output
 

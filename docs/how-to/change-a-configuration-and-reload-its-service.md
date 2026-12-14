@@ -75,11 +75,14 @@ for your approval.
    before `activate`, so MMX doesn't reload or start nginx with a
    configuration that nginx rejects.
 
-   **Check:** `mmx run set_up_web_servers` ends with `Run ...: succeeded`,
-   and the run shows the check:
+   **Check:** `mmx run set_up_web_servers` ends with `Run ...: succeeded`.
+   With `--show-unchanged`, the output shows the check:
 
    ```text
-     set_up_nginx / web01 / shop_site/validate/check_nginx_configuration: succeeded, unchanged
+   UNCHANGED / SKIPPED
+
+     set_up_nginx  [web01]
+       · shop_site/validate/check_nginx_configuration  (succeeded, unchanged)
    ```
 
    The `validate` phase runs on every run, also when no file changed.
@@ -125,28 +128,32 @@ for your approval.
    ```
 
    ```text
-     set_up_nginx / web01 / shop_site/changes/write_log_format_file: succeeded, would_change
-     set_up_nginx / web01 / shop_site/changes/write_log_format_file: would create "/etc/nginx/conf.d/shop-log-format.conf"
-       absent -> 51 bytes, permissions_mode 0644, uid 0, gid 0
-       --- before
-       +++ after
-       @@ -0,0 +1,1 @@
-       +log_format shop '$remote_addr "$request" $status';
-     set_up_nginx / web01 / shop_site/changes/write_site_file: succeeded, would_change
-     set_up_nginx / web01 / shop_site/changes/write_site_file: would update "/etc/nginx/conf.d/shop.conf"
-       51 bytes, permissions_mode 0644, uid 0, gid 0 -> 101 bytes, permissions_mode 0644, uid 0, gid 0
-       --- before
-       +++ after
-       @@ -1,4 +1,5 @@
-        server {
-          listen 8080;
-          root /srv/shop/public;
-       +  access_log /var/log/nginx/shop-access.log shop;
-        }
-     set_up_nginx / web01 / shop_site/validate/check_nginx_configuration: succeeded, unchanged
-     set_up_nginx / web01 / shop_site/activate/reload_nginx: succeeded, would_change — tracked inputs /etc/nginx/conf.d/shop-log-format.conf and 1 more changed after the service last started or reloaded
-     set_up_nginx / web01 / shop_site/verify/check_home_page: succeeded, unchanged
-     set_up_nginx / web01 / shop_site: succeeded, would_change
+   WOULD CHANGE
+
+     set_up_nginx  [web01]
+       • shop_site/changes/write_log_format_file
+           would create "/etc/nginx/conf.d/shop-log-format.conf"
+             absent -> 51 bytes, permissions_mode 0644, uid 0, gid 0
+             --- before
+             +++ after
+             @@ -0,0 +1,1 @@
+             +log_format shop '$remote_addr "$request" $status';
+       • shop_site/changes/write_site_file
+           would update "/etc/nginx/conf.d/shop.conf"
+             51 bytes, permissions_mode 0644, uid 0, gid 0 -> 101 bytes, permissions_mode 0644, uid 0, gid 0
+             --- before
+             +++ after
+             @@ -1,4 +1,5 @@
+              server {
+                listen 8080;
+                root /srv/shop/public;
+             +  access_log /var/log/nginx/shop-access.log shop;
+              }
+       • shop_site/activate/reload_nginx — tracked inputs /etc/nginx/conf.d/shop-log-format.conf and 1 more changed after the service last started or reloaded
+
+   RECAP
+
+     web01   succeeded   3 would change   5 unchanged   0 failed
    exit code 2
    ```
 
@@ -156,8 +163,8 @@ for your approval.
    find an error in the new files: only the run's `validate` phase or
    `check_new_file` ([step 7](#steps)) can.
 
-   **Check:** exit code 2: something would change. The two files say
-   `would_change`, and `reload_nginx` says `would_change`.
+   **Check:** exit code 2: something would change. The two files and
+   `reload_nginx` appear under `WOULD CHANGE`.
 
 4. **Run the change.**
 
@@ -166,22 +173,27 @@ for your approval.
    ```
 
    ```text
-     set_up_nginx / web01 / shop_site/changes/write_log_format_file: succeeded, changed
-     set_up_nginx / web01 / shop_site/changes/write_log_format_file: created "/etc/nginx/conf.d/shop-log-format.conf"
-       absent -> 51 bytes, permissions_mode 0644, uid 0, gid 0
-     set_up_nginx / web01 / shop_site/changes/write_site_file: succeeded, changed
-     set_up_nginx / web01 / shop_site/changes/write_site_file: updated "/etc/nginx/conf.d/shop.conf"
-       51 bytes, permissions_mode 0644, uid 0, gid 0 -> 101 bytes, permissions_mode 0644, uid 0, gid 0
-     set_up_nginx / web01 / shop_site/validate/check_nginx_configuration: succeeded, unchanged
-     set_up_nginx / web01 / shop_site/activate/reload_nginx: succeeded, changed — tracked inputs /etc/nginx/conf.d/shop-log-format.conf and 1 more changed after the service last started or reloaded
-     set_up_nginx / web01 / shop_site/verify/check_home_page: succeeded, unchanged
-     set_up_nginx / web01 / shop_site: succeeded, changed
-   Run 432882c1: succeeded
+   CHANGED
+
+     set_up_nginx  [web01]
+       • shop_site/changes/write_log_format_file
+           created "/etc/nginx/conf.d/shop-log-format.conf"
+             absent -> 51 bytes, permissions_mode 0644, uid 0, gid 0
+       • shop_site/changes/write_site_file
+           updated "/etc/nginx/conf.d/shop.conf"
+             51 bytes, permissions_mode 0644, uid 0, gid 0 -> 101 bytes, permissions_mode 0644, uid 0, gid 0
+       • shop_site/activate/reload_nginx — tracked inputs /etc/nginx/conf.d/shop-log-format.conf and 1 more changed after the service last started or reloaded
+
+   RECAP
+
+     web01   succeeded   3 changed   5 unchanged   0 failed
+
+   Run 432882c1: succeeded (nodes: 1 finished)
    ```
 
-   **Check:** both files say `changed`, `reload_nginx` says `changed` once,
-   and the run ends with `Run ...: succeeded`. A second run says
-   `unchanged` for `reload_nginx`: nginx already runs the files on disk.
+   **Check:** both files and `reload_nginx` appear under `CHANGED` once,
+   and the run ends with `Run ...: succeeded`. A second run prints
+   `No changes.`: nginx already runs the files on disk.
 
 5. **Keep a copy of the working files, and put the copy back when the
    block fails.** A failed `validate` leaves the new files on disk, because
@@ -239,29 +251,36 @@ for your approval.
      MMX leaves the new files in place.
    - `cleanup` removes the copy after every run of the block.
 
-   **Check:** `mmx run set_up_web_servers` ends with `Run ...: succeeded`,
-   and `save_working_files` and `remove_saved_files` both say
-   `succeeded, unchanged`.
+   **Check:** `mmx run set_up_web_servers` prints `No changes.` and ends
+   with `Run ...: succeeded` (`save_working_files` and `remove_saved_files`
+   both report unchanged).
 
 6. **Test the safety net with a broken change.** In `shop.conf`, change
    the format name `shop` to `shop_log`, a format that no file defines.
    Run `mmx run set_up_web_servers`:
 
    ```text
-   set_up_nginx / web01: failed
-     shop_site: shop_site/validate/check_nginx_configuration: required validation did not pass: exit status 1
-     ...
-     set_up_nginx / web01 / shop_site/changes/write_site_file: succeeded, changed
-     set_up_nginx / web01 / shop_site/changes/write_site_file: updated "/etc/nginx/conf.d/shop.conf"
-       101 bytes, permissions_mode 0644, uid 0, gid 0 -> 105 bytes, permissions_mode 0644, uid 0, gid 0
-     set_up_nginx / web01 / shop_site/validate/check_nginx_configuration: failed, unchanged — required validation did not pass: exit status 1
-       exit code: 1
-       2026/11/15 04:17:44 [emerg] 1977#1977: unknown log format "shop_log" in /etc/nginx/conf.d/shop.conf:4
-       nginx: configuration file /etc/nginx/nginx.conf test failed
-     set_up_nginx / web01 / shop_site/on_failure/put_back_working_files: succeeded, changed
-     set_up_nginx / web01 / shop_site/cleanup/remove_saved_files: succeeded, unchanged
-     set_up_nginx / web01 / shop_site: failed, changed — shop_site/validate/check_nginx_configuration: required validation did not pass: exit status 1
-   Run dd4150c2: failed
+   FAILED
+
+     set_up_nginx  [web01]
+       ✗ shop_site/validate/check_nginx_configuration  (failed) — required validation did not pass: exit status 1
+           exit code: 1
+           2026/11/15 04:17:44 [emerg] 1977#1977: unknown log format "shop_log" in /etc/nginx/conf.d/shop.conf:4
+           nginx: configuration file /etc/nginx/nginx.conf test failed
+
+   CHANGED
+
+     set_up_nginx  [web01]
+       • shop_site/changes/write_site_file
+           updated "/etc/nginx/conf.d/shop.conf"
+             101 bytes, permissions_mode 0644, uid 0, gid 0 -> 105 bytes, permissions_mode 0644, uid 0, gid 0
+       • shop_site/on_failure/put_back_working_files
+
+   RECAP
+
+     web01   failed   2 changed   6 unchanged   1 failed
+
+   Run dd4150c2: failed (nodes: 1 failed)
    ```
 
    The node task block wrote the broken `shop.conf`, and nginx's own
@@ -332,10 +351,13 @@ for your approval.
    code 2:
 
    ```text
-     set_up_nginx / web01 / let_deploy_reload_nginx: succeeded, would_change
-       check_new_file: succeeded
-     set_up_nginx / web01 / let_deploy_reload_nginx: would create "/etc/sudoers.d/shop-deploy"
-       absent -> 60 bytes, permissions_mode 0440, uid 0, gid 0
+   WOULD CHANGE
+
+     set_up_nginx  [web01]
+       • let_deploy_reload_nginx
+           check_new_file: succeeded
+           would create "/etc/sudoers.d/shop-deploy"
+             absent -> 60 bytes, permissions_mode 0440, uid 0, gid 0
    ```
 
    Then `mmx run set_up_web_servers` says
@@ -413,9 +435,15 @@ for your approval.
    without asking for the approval, because memcached was not running yet:
 
    ```text
-     set_up_cache / web01 / shop_cache/activate/restart_memcached: succeeded, changed — service was not running; started
-     set_up_cache / web01 / shop_cache/checks_before_restart_or_reload/require_restart_approval: skipped, unchanged — not needed: this task block restarted or reloaded no running service and ran no command that follows a change
-     set_up_cache / web01 / shop_cache/verify/check_memcached_port: succeeded, unchanged — TCP port 127.0.0.1:11211 accepts connections
+   CHANGED
+
+     set_up_cache  [web01]
+       ...
+       • shop_cache/activate/restart_memcached — service was not running; started
+
+   RECAP
+
+     web01   succeeded   3 changed   10 unchanged   1 skipped   0 failed
    ```
 
 9. **Change memcached's memory size, and approve the restart.** Change
@@ -426,11 +454,16 @@ for your approval.
    ```
 
    ```text
-   set_up_nginx / web01: succeeded
-   set_up_cache / web01: failed
-     shop_cache: shop_cache/checks_before_restart_or_reload/require_restart_approval: memcached must restart to load this change, and a restart empties the shop's cache. Run again off-peak with --var restart_approved=true.
-     ...
-   Run 3aca457e: failed
+   FAILED
+
+     set_up_cache  [web01]
+       ✗ shop_cache/checks_before_restart_or_reload/require_restart_approval  (failed) — memcached must restart to load this change, and a restart empties the shop's cache. Run again off-peak with --var restart_approved=true.
+
+   RECAP
+
+     web01   failed   9 unchanged   1 failed
+
+   Run 3aca457e: failed (nodes: 1 failed)
    ```
 
    MMX refused the restart and wrote nothing: `/etc/memcached.conf` still
@@ -443,14 +476,19 @@ for your approval.
    ```
 
    ```text
-     set_up_cache / web01 / shop_cache/checks_before_restart_or_reload/require_restart_approval: succeeded, unchanged
-     set_up_cache / web01 / shop_cache/changes/install_memcached: succeeded, unchanged
-     set_up_cache / web01 / shop_cache/changes/write_memcached_config: succeeded, changed
-     set_up_cache / web01 / shop_cache/changes/write_memcached_config: updated "/etc/memcached.conf"
-       40 bytes, permissions_mode 0644, uid 0, gid 0 -> 41 bytes, permissions_mode 0644, uid 0, gid 0
-     set_up_cache / web01 / shop_cache/activate/restart_memcached: succeeded, changed — tracked input /etc/memcached.conf changed after the service last started or reloaded
-     set_up_cache / web01 / shop_cache/verify/check_memcached_port: succeeded, unchanged — TCP port 127.0.0.1:11211 accepts connections
-   Run 2ab46abf: succeeded
+   CHANGED
+
+     set_up_cache  [web01]
+       • shop_cache/changes/write_memcached_config
+           updated "/etc/memcached.conf"
+             40 bytes, permissions_mode 0644, uid 0, gid 0 -> 41 bytes, permissions_mode 0644, uid 0, gid 0
+       • shop_cache/activate/restart_memcached — tracked input /etc/memcached.conf changed after the service last started or reloaded
+
+   RECAP
+
+     web01   succeeded   2 changed   12 unchanged   0 failed
+
+   Run 2ab46abf: succeeded (nodes: 1 finished)
    ```
 
    The approval is on the command line, so the approval is in your shell
@@ -670,22 +708,29 @@ because the server ran out of memory. The node job worker process is the
 MMX program on the node that does the node's work for one fleet stage:
 
 ```text
-set_up_nginx / web01: failed
-  node job interrupted before recording completion; mmx resume or the next mmx run inspects the actual resource and service state
-  ...
-  set_up_nginx / web01 / shop_site/changes/write_site_file: succeeded, changed
-  set_up_nginx / web01 / shop_site/changes/write_site_file: updated "/etc/nginx/conf.d/shop.conf"
-    101 bytes, permissions_mode 0644, uid 0, gid 0 -> 121 bytes, permissions_mode 0644, uid 0, gid 0
-Run d896a9b4: failed
+FAILED
+
+  set_up_nginx  [web01]: failed
+    node job interrupted before recording completion; mmx resume or the next mmx run inspects the actual resource and service state
+
+CHANGED
+
+  set_up_nginx  [web01]
+    • shop_site/changes/write_site_file
+        updated "/etc/nginx/conf.d/shop.conf"
+          101 bytes, permissions_mode 0644, uid 0, gid 0 -> 121 bytes, permissions_mode 0644, uid 0, gid 0
+
+Run d896a9b4: failed (nodes: 1 failed)
 ```
 
 The next `mmx run set_up_web_servers` finds the file as the playbook says,
 and still reloads nginx:
 
 ```text
-  set_up_nginx / web01 / shop_site/changes/write_site_file: succeeded, unchanged
-  set_up_nginx / web01 / shop_site/validate/check_nginx_configuration: succeeded, unchanged
-  set_up_nginx / web01 / shop_site/activate/reload_nginx: succeeded, changed — tracked input /etc/nginx/conf.d/shop.conf changed after the service last started or reloaded
+CHANGED
+
+  set_up_nginx  [web01]
+    • shop_site/activate/reload_nginx — tracked input /etc/nginx/conf.d/shop.conf changed after the service last started or reloaded
 ```
 
 The next run also reloads after a run that failed between the write and

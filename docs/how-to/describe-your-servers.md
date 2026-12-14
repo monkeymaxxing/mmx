@@ -182,7 +182,7 @@ addresses and accounts.
    show_web_settings → web01
      web01 / show_web_settings/show_the_settings: show (ready)
        at playbooks/show_settings.yml:6:9 (fleet_stages[0].node_tasks[0])
-       show = "shop: port 8080, 4 workers, log level info"
+       show = shop: port 8080, 4 workers, log level info
          from playbooks/show_settings.yml:7:15 (fleet_stages[0].node_tasks[0].show)
          value from inventories/example.yml:22:18 (groups.web_servers.vars.http_port)
          value from inventories/example.yml:3:14 (vars.log_level)
@@ -193,10 +193,15 @@ addresses and accounts.
    `mmx run show_settings` shows each server's own values:
 
    ```text
-     show_web_settings / web01 / show_the_settings: succeeded, unchanged
-       "shop: port 8080, 4 workers, log level info"
-     show_web_settings / web02 / show_the_settings: succeeded, unchanged
-       "shop: port 8080, 8 workers, log level info"
+   OUTPUT
+
+     show_web_settings  [web01]
+       • show_the_settings
+           "shop: port 8080, 4 workers, log level info"
+
+     show_web_settings  [web02]
+       • show_the_settings
+           "shop: port 8080, 8 workers, log level info"
    ```
 
    If a value is not the one you expect, the `value from` line names the
@@ -260,11 +265,14 @@ addresses and accounts.
    shows the staging values:
 
    ```text
-   Project: mmx_example   Playbook: show_settings
-   Inventory: staging (1 node)   Selected: 1 node
-   ...
-     show_web_settings / web01 / show_the_settings: succeeded, unchanged
-       "shop: port 8080, 2 workers, log level debug"
+   Run 3f9a2c71 — show_settings (mmx_example)
+   Inventory: staging (1 node)
+
+   OUTPUT
+
+     show_web_settings  [web01]
+       • show_the_settings
+           "shop: port 8080, 2 workers, log level debug"
    ```
 
 6. **Check every inventory at once.**

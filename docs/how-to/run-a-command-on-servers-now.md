@@ -67,33 +67,42 @@ write a playbook instead.
    TCP port 7443. A first run shows the setup:
 
    ```text
-   Run 7fe1181f
-   Project: mmx_example   Entry point: run-command
-   Inventory: example (4 nodes)   Selected: 4 nodes
-   Output: nodes (change with --output=nodes or --output=summary)
-   Progress: 4 not started
+   Run 7fe1181f — run-command (mmx_example)
+   Inventory: example (4 nodes)
    203.0.113.12: setting up MMX's HTTPS service on web02 (mmx-https-api.service, TCP port 7443 on every network address). Only SSH keys that can already log in to web02 can use the service. For no port, set connection: ssh_only on web02 in the inventory and run mmx remove-mmx-from-node web02 --inventory example
    203.0.113.11: setting up MMX's HTTPS service on web01 (mmx-https-api.service, TCP port 7443 on every network address). Only SSH keys that can already log in to web01 can use the service. For no port, set connection: ssh_only on web01 in the inventory and run mmx remove-mmx-from-node web01 --inventory example
    203.0.113.21: setting up MMX's HTTPS service on db01 (mmx-https-api.service, TCP port 7443 on every network address). Only SSH keys that can already log in to db01 can use the service. For no port, set connection: ssh_only on db01 in the inventory and run mmx remove-mmx-from-node db01 --inventory example
    203.0.113.13: setting up MMX's HTTPS service on web03 (mmx-https-api.service, TCP port 7443 on every network address). Only SSH keys that can already log in to web03 can use the service. For no port, set connection: ssh_only on web03 in the inventory and run mmx remove-mmx-from-node web03 --inventory example
-   ...
-   run-command / db01: succeeded
-   run-command / web01: succeeded
-   run-command / web02: succeeded
-   run-command / web03: succeeded
-     run-command / db01 / command: succeeded, changed
-     run-command / web01 / command: succeeded, changed
-     run-command / web02 / command: succeeded, changed
-     run-command / web03 / command: succeeded, changed
-   Run 7fe1181f: succeeded
-   4 finished
+
+   OUTPUT
+
+     run-command  [db01]
+       • command
+
+     run-command  [web01]
+       • command
+
+     run-command  [web02]
+       • command
+
+     run-command  [web03]
+       • command
+
+   RECAP
+
+     db01    succeeded   1 changed   0 failed
+     web01   succeeded   1 changed   0 failed
+     web02   succeeded   1 changed   0 failed
+     web03   succeeded   1 changed   0 failed
+
+   Run 7fe1181f: succeeded (nodes: 4 finished)
    Saved: /home/you/shop/.mmx/runs/20261115T052920.479564574-7fe1181f22a1ed4f
    exit code 0
    ```
 
-   Later runs have no `setting up MMX` lines. Each command says `changed`,
-   because MMX can't know what a command changed, so MMX counts every
-   command that ran as a change.
+   Later runs have no `setting up MMX` lines. Each node counts `1 changed`
+   in `RECAP`, because MMX can't know what a command changed, so MMX counts
+   every command that ran as a change.
 
    **Check:** each server says `succeeded`, and the exit code is 0. If a
    server fails, its line says why, such as a refused SSH login or an
@@ -116,29 +125,47 @@ write a playbook instead.
    **Check:** each server prints its output below its `command` line:
 
    ```text
-   run-command / db01: succeeded
-   run-command / web01: succeeded
-   run-command / web02: succeeded
-   run-command / web03: succeeded
-     run-command / db01 / command: succeeded, changed
-       13.7
-     run-command / web01 / command: succeeded, changed
-       13.7
-     run-command / web02 / command: succeeded, changed
-       13.7
-     run-command / web03 / command: succeeded, changed
-       13.7
-   Run 623eee31: succeeded
-   4 finished
+   OUTPUT
+
+     run-command  [db01]
+       • command
+           13.7
+
+     run-command  [web01]
+       • command
+           13.7
+
+     run-command  [web02]
+       • command
+           13.7
+
+     run-command  [web03]
+       • command
+           13.7
+
+   RECAP
+
+     db01    succeeded   1 changed   0 failed
+     web01   succeeded   1 changed   0 failed
+     web02   succeeded   1 changed   0 failed
+     web03   succeeded   1 changed   0 failed
+
+   Run 623eee31: succeeded (nodes: 4 finished)
    ```
 
    For many servers, add `--output=summary`, which puts the servers with
    the same output on one line:
 
    ```text
-   run-command / 4 nodes [db01, web01, web02, web03]: succeeded
-     run-command / 4 nodes [db01, web01, web02, web03] / command: succeeded, changed
-       13.7
+   OUTPUT
+
+     run-command  4 nodes [db01, web01, web02, web03]
+       • command
+           13.7
+
+   RECAP
+
+     4 nodes [db01, web01, web02, web03]   succeeded   1 changed   0 failed
    ```
 
    Without `--output`, MMX groups servers when there are many:
@@ -163,9 +190,12 @@ write a playbook instead.
    output, then what the command printed to standard error:
 
    ```text
-     run-command / web01 / command: succeeded, changed
-       done
-       ls: cannot access '/srv/missing': No such file or directory
+   OUTPUT
+
+     run-command  [web01]
+       • command
+           done
+           ls: cannot access '/srv/missing': No such file or directory
    ```
 
    The command succeeded, because Bash returns the exit code of the last
@@ -191,10 +221,13 @@ write a playbook instead.
    account's home directory:
 
    ```text
-     run-command / web01 / command: succeeded, changed
-       shop
-       /
-       /srv/shop-app
+   OUTPUT
+
+     run-command  [web01]
+       • command
+           shop
+           /
+           /srv/shop-app
    ```
 
    [Running as another account](../reference/modules/shell.md#running-as-another-account)
@@ -213,18 +246,24 @@ mmx run-command --nodes web01,web02 -- systemctl is-active nginx
 On servers without nginx:
 
 ```text
-run-command / web01: failed
-  command: exit status 4
-run-command / web02: failed
-  command: exit status 4
-  run-command / web01 / command: failed, changed — exit status 4
-    exit code: 4
-    inactive
-  run-command / web02 / command: failed, changed — exit status 4
-    exit code: 4
-    inactive
-Run c10b47c5: failed
-2 failed
+FAILED
+
+  run-command  [web01]
+    ✗ command  (failed, changed) — exit status 4
+        exit code: 4
+        inactive
+
+  run-command  [web02]
+    ✗ command  (failed, changed) — exit status 4
+        exit code: 4
+        inactive
+
+RECAP
+
+  web01   failed   1 failed
+  web02   failed   1 failed
+
+Run c10b47c5: failed (nodes: 2 failed)
 Saved: /home/you/shop/.mmx/runs/20261115T052928.486944064-c10b47c5460bfd06
 Inspect:                mmx results c10b47c5
 Resume unfinished work: mmx resume c10b47c5

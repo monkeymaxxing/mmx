@@ -142,7 +142,13 @@ Beside a node task's arguments, which hold what the playbook wrote,
 `mmx explain` shows what MMX derives from the arguments for the node: each
 template file rendered with the values the controller machine knows, or why
 the template file is not rendered, and ufw rules with one rule for each node
-of a `from_inventory_group`.
+of a `from_inventory_group`. In text output, node tasks inside a fleet stage
+are separated by blank lines, plain single-line string values print unquoted
+(while empty, multi-line, or whitespace-padded strings and structured values
+stay compact JSON), and unevaluated sentinels (`secret: ...`,
+`runtime (not evaluated)`, `conditional (not evaluated)`,
+`skipped (not evaluated)`) print unquoted and styled on an interactive
+terminal.
 
 `mmx nodes` lists the inventory's nodes and groups. `mmx nodes example` also
 shows each fleet stage's selection. `mmx dryrun example` connects and
@@ -313,7 +319,9 @@ Before connecting, `run` and `dryrun` also print the helper-node section
 "Nodes outside --limit that help selected nodes".
 
 `mmx nodes` lists every inventory node with address, SSH user, and groups,
-and every group with its members, each sorted by name. When a playbook is
+and every group with its members, each sorted by name. Each section aligns
+its columns independently; on an interactive terminal, section headings are
+bold and left-out fleet stages are dimmed. When a playbook is
 named, `mmx nodes` then shows each fleet stage's written selection and resolved
 nodes after the limit and any `--only-fleet-stages`, in playbook order.
 
@@ -476,7 +484,9 @@ Loop results are under `.node_tasks.<id>.items`.
 Without a name, `mmx describe-module` lists every module, one line each with
 its summary: the core modules grouped by topic, such as "Files and links" or
 "Network configuration", then the official extra modules, and, inside a
-project, the project's own modules. `mmx describe-module` also lists the node
+project, the project's own modules. Each group aligns its columns
+independently, and section headings in both the module list and reference
+views are bold on an interactive terminal. `mmx describe-module` also lists the node
 task forms that are not modules (`role`, `task_block`, `set_vars`, `show`).
 The listing includes the settings every node task accepts
 (`mmx describe-module task`). `--reference-only` needs a name.
@@ -558,11 +568,10 @@ Official extra modules (Starlark, shipped with MMX 0.1.0)
 The project's own modules
   greeting          external_modules/greeting/   Starlark
                     playbooks/deploy.yml:52
-  legacy_backup     external_modules/legacy_backup/   executable (Python)
+  legacy_backup     external_modules/legacy_backup/   executable (Python) *
                     roles/backup/main.yml:5
-                    MMX cannot check the executable module's dryrun.
-                    MMX cannot see what the executable changes, so the module
-                    itself must keep the dryrun promise.
+
+* MMX cannot check the executable module's dryrun: MMX cannot see what the executable changes, so the module itself must keep the dryrun promise.
 ```
 
 - Without an argument, `mmx module-usage` covers every playbook, every
@@ -571,8 +580,11 @@ The project's own modules
   playbook calls. `--module NAME` shows one module: its
   kind, its files, and every node task that calls it.
 - Each module appears once, with its kind, where its files are, and every
-  file and line that calls it. A call inside a role is listed at the role's
-  line.
+  file and line that calls it. Long call-site lists wrap onto indented
+  continuation lines, group headings are bold on an interactive terminal,
+  and a single `*` footnote explains the executable dryrun caveat when any
+  listed executable module cannot be checked by MMX. A call inside a role is
+  listed at the role's line.
 - An executable's interpreter is read from its first line, such as
   `executable (Python)`, or `executable (compiled)` for a binary.
 - `--json` gives agents the module usage information, with the kinds `core`,
@@ -786,17 +798,26 @@ database_password   vault secrets_vault.age
 
 For each key, `mmx secrets usage` prints the source (the vault file or the
 environment variable bound in `secrets_from_env`) and every place that
-consumes the key, ordered by file and line. `mmx secrets usage` follows an
+consumes the key, ordered by file and line. Call-site columns align per key
+and cap at 48 columns so a deeply nested role path does not push other rows
+or keys off-screen. `mmx secrets usage` follows an
 input declared `secret: true` into the role down to the consuming node task.
 
-A key that a playbook reads and nothing defines has the source `not defined`.
+A key that a playbook reads and nothing defines has the source `not defined`
+(colored red on an interactive terminal).
 A key that nothing reads says `(never referenced)`. Without a key,
-`mmx secrets usage` prints every key, then two lists:
+`mmx secrets usage` prints every key, then two summary lists: `(none)` or a
+single entry prints on the heading line, while two or more entries print one
+per indented line (with missing keys colored red on an interactive terminal):
 
 ```text
 Referenced but not defined:   session_cookie_secret (playbooks/site.yml:140)
 Defined but never referenced: old_cdn_token
 ```
+
+`mmx secrets --help` prints aligned `Commands`, `Options`, and `Notes`
+tables, and `mmx secrets show` writes only the secret value to standard
+output while sending its `clear` reminder to standard error.
 
 `mmx secrets usage` reads every playbook, including one-time playbooks that
 are not completed, with the selected inventory's vault. A secret that the
@@ -1089,11 +1110,17 @@ A node that was down when the one-time playbook ran still needs the work.
 Inventory: example (inventories/example.yml)
 
 2026-10-05_remove_old_ruby_manager
-  done on 3 of 4 servers
-  not known on 1 server: app03 (MMX could not connect: SSH app03.example.net: exit status 255: ssh: connect to host app03.example.net port 22: Connection timed out)
+  ✓ done on 3 of 4 servers
+  ✗ not known on 1 server:
+    app03: MMX could not connect: SSH app03.example.net: exit status 255: ssh: connect to host app03.example.net port 22: Connection timed out
+
 2026-09-12_stop_old_metrics_agent
-  done on all 12 servers
+  ✓ done on all 12 servers
 ```
+
+While inspecting playbooks, standard error shows an in-place spinner on an
+interactive terminal (cleared before the report) and stays quiet when
+redirected, except for Ctrl-C stop notices, setup notices, and errors.
 
 For each one-time playbook outside `completed/`, the command connects to the
 nodes the playbook selects in the chosen inventory and inspects them exactly
@@ -1116,14 +1143,17 @@ The cleanup modules, such as `systemd_journal_vacuum` and
 `delete_old_files`, need none: their dryrun is unchanged once nothing is
 left to delete.
 
-Each node the playbook selects is in one of three states. The report lists
-`done`, `still needed`, then `not known`, leaving out a line that has no node:
+Each node the playbook selects is in one of three states. The report separates
+playbooks with blank lines and lists `✓ done`, `• still needed`, then
+`✗ not known` (colored on an interactive terminal, with each not-known node on
+its own indented `NODE: REASON` line), leaving out a state that has no node:
 
 ```text
 2026-10-05_remove_old_ruby_manager
-  done on 2 of 4 servers
-  still needed on 1 server: app02
-  not known on 1 server: app03 (MMX could not connect: SSH app03.example.net: exit status 255: ssh: connect to host app03.example.net port 22: Connection timed out)
+  ✓ done on 2 of 4 servers
+  • still needed on 1 server: app02
+  ✗ not known on 1 server:
+    app03: MMX could not connect: SSH app03.example.net: exit status 255: ssh: connect to host app03.example.net port 22: Connection timed out
 ```
 
 The inspection of each playbook is an ordinary dryrun, saved in the run
@@ -1154,8 +1184,9 @@ mmx complete-one-time-playbook 2026-09-12_stop_old_metrics_agent
 
 runs the dryrun inspection used by `mmx check-one-time-playbooks` for
 `2026-09-12_stop_old_metrics_agent` alone. If any node still needs the
-named playbook or is not known, the command refuses and lists the affected
-nodes. The command also refuses when the dryrun selected no node, because
+named playbook or is not known, the command refuses, lists the affected
+nodes, and prints indented next-step lines (`Run the playbook:` and
+`Inspect the check:`). The command also refuses when the dryrun selected no node, because
 the dryrun has then inspected nothing. A playbook that MMX cannot load
 with the inventory, such as one whose node selection is
 empty there, is a command error with exit code `4`, as for every command

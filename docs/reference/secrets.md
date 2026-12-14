@@ -156,6 +156,8 @@ set:
 No `mmx secrets` command prints a secret's value or the vault passphrase,
 also not in an error message, except `mmx secrets show`, which prints one
 value to your terminal. `mmx secrets edit` shows the values in your editor.
+`mmx secrets --help` (or `-h`) prints aligned `Commands`, `Options`, and
+`Notes` tables, with bold headings on an interactive terminal.
 
 | Option | Commands | What the option does |
 | --- | --- | --- |
@@ -344,7 +346,8 @@ Ctrl-C. `mmx secrets usage` also exits with code 1, as
   in a file, with `--json`, or through a coding agent, the command fails
   with exit code 4 before MMX opens the vault:
   `mmx secrets show prints a secret only to a terminal. Run it yourself in a terminal, not through your coding agent`.
-- The output is the value, then one line:
+- Standard output holds only the secret's value. Standard error prints the
+  reminder (dimmed on an interactive terminal):
 
   ```text
   Clear your terminal afterwards with `clear`.
@@ -441,10 +444,13 @@ Ctrl-C. `mmx secrets usage` also exits with code 1, as
   vault is the one that a run with the same inventory uses.
 - The first line of each secret key says where the value comes from:
   `vault secrets_vault.age`, `environment variable SHOP_DATABASE_PASSWORD`,
-  or `not defined`. A secret key in `secrets_from_env` counts as defined,
-  whether or not the variable is set.
+  or `not defined` (colored red on an interactive terminal, while defined
+  sources are dimmed and key names are bold). A secret key in
+  `secrets_from_env` counts as defined, whether or not the variable is set.
 - The lines below name each use, with the file and line, ordered by file
-  and line. A use is each place where a project may write `.secrets.KEY`:
+  and line. Call-site columns align per secret key and cap at 48 columns
+  so one long nested role path does not push other rows or keys off-screen.
+  A use is each place where a project may write `.secrets.KEY`:
   an input of a node task, a template file, a `shell` task's `env`, a
   `when`, a `loop`, a retry condition, `set_vars`, `show`, an input of a
   role call, a fleet stage's own settings such as `when` and `outputs`
@@ -477,8 +483,12 @@ Ctrl-C. `mmx secrets usage` also exits with code 1, as
   `Referenced but not defined:` holds the secret keys that a playbook
   reads and that neither the vault nor `secrets_from_env` defines, with
   a place that reads each one. `Defined but never referenced:`
-  holds the secret keys that nothing reads. The command exits with code 1
-  when the first list has a secret key, and with code 0 otherwise.
+  holds the secret keys that nothing reads. When a list is empty (`(none)`)
+  or has one entry, the entry prints on the same line; when a list has two
+  or more entries, each entry prints on its own indented line below the
+  heading. On an interactive terminal, missing entries are colored red. The
+  command exits with code 1 when the first list has a secret key, and with
+  code 0 otherwise.
 - A secret key that only left-out fleet stages read is not in the first
   list, because no run with this inventory needs it. A fleet stage counts
   as left out when its selection is known before the run from node and
