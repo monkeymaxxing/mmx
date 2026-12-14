@@ -224,7 +224,7 @@ Teach canarying as an operational workflow rather than adding unnecessary machin
 
 ### Optional AI/Jev hooks
 
-Possible optional hooks for Jev-style decision models where useful—for example, evaluating whether a particular failure looks retryable.
+Possible optional hooks for Jev-style decision models where useful, for example evaluating whether a particular failure looks retryable.
 
 Normal/default MMX operation remains deterministic.
 
@@ -650,17 +650,11 @@ teaching. Students should understand what MMX does to the students' servers.
 Students should operate and extend MMX through MMX's configuration, commands,
 and module contract. Students do not need to understand MMX's internals.
 
-The Monkeymaxxing teaching requirements guide MMX's design: the teaching
-focuses on Linux and server systems, with MMX as the tool for applying and
-inspecting changes.
-
-The configuration-management tool isn't the subject.
-
-Linux and server systems are the subject.
+The Monkeymaxxing teaching requirements guide MMX's design: Linux and server
+systems are the subject, and MMX is only the tool for applying and inspecting
+changes.
 
 ### Custom module exercise
-
-A particularly useful exercise:
 
 1. Give students something deliberately unsupported.
 2. Inspect the MMX module contract.
@@ -669,36 +663,21 @@ A particularly useful exercise:
 5. Write/run the new module's tests.
 6. Use the new module against the real system.
 
-The lesson isn't merely:
-
-> "Here's how to use MMX."
-
-The lesson is:
-
-> "This isn't magic. Here's how the abstraction works. If it doesn't cover your situation, extend it."
-
-The custom module exercise teaches students that the tooling is subordinate
-to the students rather than something mysterious the students must work around.
+This exercise shows students how the module contract works so they can extend
+MMX when a built-in module does not cover their case, instead of working around
+the tool.
 
 ### Scale progression
 
-The teaching can progressively scale the same basic MMX architecture:
-
-**10 → 100 → 1,000 → 10,000 nodes**
-
-The fundamental mental model remains essentially unchanged.
+The teaching scales the same MMX architecture across **10 -> 100 -> 1,000 -> 10,000 nodes** without changing the core mental model.
 
 What changes with scale is primarily:
 
 - concurrency
 - resource requirements
 - human-interface ergonomics
-- the importance of aggregation and exception-focused reporting
+- aggregation and exception-focused reporting
 
-Scale should not automatically require a fundamentally more complicated architecture.
-
-The 10,000-node example can also directly demonstrate MMX's efficiency versus traditional Python/Ansible-style controller execution.
-
-The broader lesson:
-
-Server infrastructure really can be dramatically simpler than the accumulated complexity of contemporary tooling makes it appear.
+Scaling up should not require switching to a more complicated architecture. The
+10,000-node example also directly demonstrates MMX's controller efficiency
+compared to Python/Ansible-style execution.
