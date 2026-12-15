@@ -482,7 +482,13 @@ Add any new package to the copy's record.
 
 ### When a copy or the toolchain changes
 
-A dependency's copy, and the Go toolchain that `go.mod` pins, change for only
+Go security patch releases on the pinned minor line (for example, `go1.27.4`
+to `go1.27.5`) are routine when `govulncheck` reports a reached Go standard
+library or toolchain advisory fixed in the newer patch release: update
+`toolchain` in `go.mod`, run the test suite and vulnerability check, and keep
+no separate exploit reproduction test.
+
+A dependency's copy, or a Go minor or major toolchain upgrade, changes for only
 two reasons, and each must be shown, not assumed:
 
 1. **A vulnerability that MMX is exposed to,** with three proofs:
@@ -498,18 +504,18 @@ two reasons, and each must be shown, not assumed:
      test stays in MMX's tests.
 2. **A high-value fault in real use,** shown by a failing test.
 
-These are not reasons to change a copy or the toolchain: a newer upstream
-version, an advisory for code that the copy cut or that MMX does not call, a
-scanner report without a reproduction, speed, cleanup, or staying current.
-MMX's dependencies stay stable and boring on purpose.
+These are not reasons to change a dependency copy or make a Go minor upgrade:
+a newer upstream version, an advisory for code that the copy cut or that MMX
+does not call, a scanner report without a reproduction, speed, cleanup, or
+staying current. MMX's dependencies stay stable and boring on purpose.
 
-Each change is one commit. The commit containing the dependency or toolchain
-change names the advisory or fault, holds the test, and names the applied
-upstream commit. The copy's record lists the change under "Applied fixes",
-with the advisory's ID. When a vulnerability cannot be reproduced on demand,
-send call-path evidence and
-evidence that the input comes from outside the user's control to the
-project's maintainer, who decides.
+Each change is one commit. A dependency-copy fix commit names the advisory or
+fault, holds the test, and names the applied upstream commit; the copy's record
+lists the change under "Applied fixes", with the advisory's ID. A Go security
+patch bump commit names the reached advisories fixed by the patch release. When
+a dependency vulnerability cannot be reproduced on demand, send call-path
+evidence and evidence that the input comes from outside the user's control to
+the project's maintainer, who decides.
 A timing leak, for example, may resist reproduction.
 
 `govulncheck` cannot see the copies: it skips a module that a `replace` line
@@ -526,10 +532,10 @@ resolved Go toolchain.
 The check fails only for a symbol-level finding:
 a call path to a vulnerable function whose advisory ID is absent from that
 module's record under `## Applied fixes`. An ID in another module's record
-does not count. Reached Go standard library and toolchain advisories always
-fail the check, because they have no copy record. A finding starts the
-investigation above; it does not by itself justify changing a copy or the
-toolchain.
+does not count. Reached Go standard library and toolchain advisories always fail the check,
+because they have no copy record; when fixed in a newer Go patch release on the
+pinned minor line, bump `toolchain` in `go.mod`. A dependency finding starts
+the investigation above; it does not by itself justify changing a copy.
 
 The static analysis step of the [release checklist](README.md#release-checklist)
 and the weekly workflow

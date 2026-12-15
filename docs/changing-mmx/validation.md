@@ -55,7 +55,7 @@ What the runs found, and what changed:
   on the node. The copy of `github.com/klauspost/compress` takes the
   upstream fix, and a test in `internal/assets` keeps the input.
 - **A crash in Go's HTTP/1 server** (GO-2026-6859). The node HTTPS API reads
-  request bodies with the affected code. MMX builds with Go 1.27.4.
+  request bodies with the affected code. MMX builds with Go 1.27.5.
 - **WireGuard removal on Ubuntu 26.04.** Ubuntu 26.04's AppArmor profile
   for wg-quick lets it read files only in `/etc/wireguard`, so taking an
   interface down with the saved configuration from `/run/mmx` failed when
