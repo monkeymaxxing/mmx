@@ -4,7 +4,7 @@
 
 **Repeatable Linux server configuration in plain YAML, built for humans and coding agents.**
 
-MMX sets up and changes your Linux servers. You list what each server
+MMX is Monkeymaxxing's Linux server configuration tool. You list what each server
 should have, such as packages, configuration files, and running services,
 in plain YAML files. `mmx dryrun` shows what would change on each server,
 and `mmx run` makes those changes.
