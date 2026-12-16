@@ -29,10 +29,11 @@ maintainers see the report and reply in the private vulnerability report.
 
 ## A pull request is a proposal
 
-MMX's maintainers write every change that lands in MMX. Maintainers do not
-merge code from outside the project. MMX runs as root on your servers, so the
-origin of every line is known. No code arrives from a source whose
-license, authorship, or tools the project cannot check.
+Like SQLite, MMX follows an **open-source, closed-commit** model ("open source,
+not open contribution"): MMX's maintainers write every change that lands in MMX
+and do not merge code from outside the project. MMX runs as root on your
+servers, so the origin of every line is known. No code arrives from a source
+whose license, authorship, or tools the project cannot check.
 
 So a pull request is read as a proposal: a precise description of a change,
 with code that shows it. When a maintainer accepts a proposal, the maintainer
