@@ -1,6 +1,6 @@
 # MMX acceptance contracts
 
-MMX's acceptance contracts define correctness for the current pre-alpha build.
+MMX's acceptance contracts define correctness for the current build.
 The contracts specify the workflows MMX must get right, each workflow's
 required outcome, what is out of scope, and when work is complete.
 The acceptance contracts are used for completion and review. The
@@ -9,8 +9,7 @@ The [validation record](validation.md) holds the latest results.
 
 ## Acceptance contracts
 
-The workflows in the table below define correctness for the current
-pre-alpha build. The linked
+The workflows in the table below define correctness for the current build. The linked
 [design contracts](design/README.md#design-map)
 own the detailed rules. The tests below check the workflows' user-visible
 outcomes and inspect server state independently.
