@@ -2,7 +2,7 @@
 
 # MMX
 
-**Agent-first server configuration, maxxed for monkey/human understanding.**
+**Repeatable Linux server configuration in plain YAML, built for humans and coding agents.**
 
 MMX sets up and changes your Linux servers. You list what each server
 should have, such as packages, configuration files, and running services,
@@ -53,7 +53,8 @@ server systems.
 | [MMWatchdog](https://github.com/monkeymaxxing/mmwatchdog) | Watches your servers, restarts what fails, and alerts you |
 | [MMHotline](https://github.com/monkeymaxxing/mmhotline) | Gets each urgent alert to the person on call, and can let your coding agent investigate first |
 | [doubleshell](https://github.com/monkeymaxxing/doubleshell) | Carries SSH over WireGuard so you can close port 22 to the internet without a laptop VPN |
-| [Monkeymaxxing Stack](https://github.com/monkeymaxxing/monkeymaxxing-stack) | Instructions for your coding agent that build and run a whole production system with the tools above |
+| [Monkeymaxxing Stack](https://github.com/monkeymaxxing/monkeymaxxing-stack) | Open-source server systems framework run by your coding agent - 1 server ($6/mo) to thousands |
+| [Monkeymaxxing Recipes](https://github.com/monkeymaxxing/monkeymaxxing-recipes) | Cookbook of add-on services, framework guides, platform migrations, and provider guides for the Stack |
 
 You don't need any of the other tools to use MMX.
 
