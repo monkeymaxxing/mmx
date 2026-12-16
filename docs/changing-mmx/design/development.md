@@ -389,10 +389,12 @@ The [change workflow](../../../.github/workflows/checks.yml) runs Go tests on
 Linux and macOS, Go vet on Linux, Python unit tests, formatting checks of
 MMX's own Go code, and the complete development archive matrix.
 The [release workflow](../../../.github/workflows/release.yml) accepts a tag
-`v<version>`, builds and checks the archives, gives every archive a GitHub
-build attestation, and attaches the archives and `SHA256SUMS` to the GitHub
-release. Actions are pinned to commit hashes. Go setup reads `go.mod`, and
-jobs check that the selected toolchain equals the `toolchain` line in `go.mod`.
+`v<version>`, runs the full [change workflow](../../../.github/workflows/checks.yml)
+first, and only after every check passes builds and checks the archives, gives
+every archive a GitHub build attestation, and attaches the archives and
+`SHA256SUMS` to the GitHub release. Actions are pinned to commit hashes. Go setup
+reads `go.mod`, and jobs check that the selected toolchain equals the `toolchain`
+line in `go.mod`.
 
 A build attestation is a signed record of the repository and workflow that
 built an archive. A user checks the build attestation and the checksum before
